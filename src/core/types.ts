@@ -153,6 +153,8 @@ export interface Settings extends Entity {
   swish: string;
   /** Swish numbers of the people I share with, by name in lower case. */
   phones: Record<string, string>;
+  /** Bills already handed to the phone's calendar, with the rhythm they had then. */
+  inCalendar: Record<string, string>;
 }
 
 export interface Data {

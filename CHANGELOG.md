@@ -2,6 +2,13 @@
 
 Newest version first.
 
+## 2.9.0 – 2026-12-25
+
+- Reminders are put in the phone's calendar once and then go on by themselves, instead of being added again every three months. The day-by-day list with amounts is still there.
+- The app remembers which bills have been handed to the calendar. Next time only new ones are added, and it says which ones to remove there because they were changed, paused or deleted.
+- The rules for when a bill comes back are checked against an independent calendar library: 72 rhythms, six years each.
+- Fixed: "1 räkningar", "1 dagar" and similar now follow the number.
+
 ## 2.8.0 – 2026-12-25
 
 - A Swish code on the screen: the other person scans it and pays their part, with receiver, amount and message in place. The codes are drawn by the app itself and checked against two independent readers.

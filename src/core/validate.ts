@@ -97,6 +97,7 @@ export function readSettings(v: unknown): Settings {
     lock: lock && idOk(lock.salt) && idOk(lock.hash) ? { salt: lock.salt, hash: lock.hash, length: int(lock.length, 4, 4, 8) } : null,
     lockAfterMin: int(r.lockAfterMin, 2, 0, 60), badge: bool(r.badge), partner: str(r.partner), swish: swishNumber(str(r.swish)) ?? '',
     phones: Object.fromEntries(Object.entries(obj(r.phones) ?? {}).flatMap(([k, n]) => { const ok = typeof n === 'string' ? swishNumber(n) : null; return ok ? [[k, ok]] : []; })),
+    inCalendar: Object.fromEntries(Object.entries(obj(r.inCalendar) ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string')),
   };
 }
 

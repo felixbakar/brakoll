@@ -4,7 +4,8 @@ import { applyTerm, estimate, lastHandled, nextOpen, occurrences, overdue, toAut
 import { bill, data, rec, recMap } from './helpers.ts';
 import { everydaySpend, iOwe, balanceToday, billAccount, byCategory, forecast, insights, loanLeft, mineOf, monthTotals, openDebts, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
 import { balanceAfter, balanceNow, payoffPlan } from '../../src/core/loans.ts';
-import { toIcs } from '../../src/core/ics.ts';
+import type { Bill } from '../../src/core/types.ts';
+import { inCalendar, repeatRule, toIcs, toRepeatingIcs } from '../../src/core/ics.ts';
 import { readRec } from '../../src/core/validate.ts';
 
 const T = '2026-12-25';
@@ -270,4 +271,25 @@ test('everyday spending comes from what was logged', () => {
   assert.equal(everydaySpend(d(0), T), kr(100), '2 400 kr in 24 days, the television left out');
   assert.equal(everydaySpend(d(kr(150)), T), kr(150), 'the user knows better'); assert.equal(everydaySpend(d(-1), T), 0, 'left out on purpose'); assert.equal(everydaySpend(d(0, txns.slice(0, 5)), T), 0, 'too little to go on');
   assert.equal(forecast(d(0), recMap(), T, 10)!.points.at(-1)!.balance, kr(4000));
+});
+
+test('reminders that go on by themselves', () => {
+  const t = (more: object) => ({ start: '2026-12-28', unit: 'month' as const, every: 1, amount: 1, ...more });
+  assert.equal(repeatRule(t({})), 'FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28'); assert.equal(repeatRule(t({ every: 3, day: 30 }), '2027-05-01'), 'FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28,29,30;BYSETPOS=-1;UNTIL=20270501');
+  assert.equal(repeatRule(t({ eom: true })), 'FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1'); assert.equal(repeatRule(t({ unit: 'week', every: 2 })), 'FREQ=WEEKLY;INTERVAL=2'); assert.equal(repeatRule(t({ unit: 'once' })), undefined);
+  const b = bill({ id: 'b', name: 'Hyra', start: '2026-12-28', amount: 100 }), ics = toRepeatingIcs([{ bill: b, term: b.terms[0], next: '2026-12-28' }], 3, 0);
+  assert.match(ics, /DTSTART;VALUE=DATE:20261228\r\nDTEND;VALUE=DATE:20261229\r\nRRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28\r\nSUMMARY:Betala Hyra\r\n/); assert.match(ics, /TRIGGER:-P2DT15H/);
+});
+
+test('the app knows what is in the calendar already', () => {
+  const day = '2026-12-25', a = bill({ id: 'a', name: 'Hyra', start: '2026-12-28', amount: 100 }), b = bill({ id: 'b', name: 'Gym', start: '2026-12-10', amount: 100 });
+  const look = (bills: Bill[], saved: Record<string, string>) => { const c = inCalendar(bills, new Map(), day, saved); return [c.all.length, c.fresh.map((x) => x.bill.id), c.wrong.map((x) => `${x.id} ${x.why}`)]; };
+  const key = (x: Bill) => inCalendar([x], new Map(), day, {}).all[0].key, both = { a: key(a), b: key(b) };
+  assert.deepEqual(look([a, b], {}), [2, ['a', 'b'], []]); assert.deepEqual(look([a, b], both), [2, [], []]); assert.deepEqual(look([a, b], { a: both.a }), [2, ['b'], []]);
+  // The same rhythm next month is not a change, another day is.
+  assert.equal(inCalendar([a], new Map(), '2027-03-02', {}).all[0].key, both.a); assert.deepEqual(look([a, { ...b, terms: [{ ...b.terms[0], start: '2026-12-12' }] }], both), [2, [], ['b ändrad']]);
+  assert.deepEqual(look([a, { ...b, deletedAt: 5 }], both), [1, [], ['b borttagen']]); assert.deepEqual(look([a, { ...b, paused: true }], both), [1, [], ['b pausad']]);
+  // An event that has passed needs no cleaning.
+  const once = bill({ id: 'c', name: 'Avgift', start: '2026-12-01', amount: 1 }); once.terms[0].unit = 'once';
+  assert.deepEqual(look([once], { c: 'once|2026-12-01' }), [0, [], []]);
 });

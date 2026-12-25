@@ -3,7 +3,7 @@ import { cashPart, currentTerm, nextOpen, occurrences, yearlyCost } from '../cor
 import { allCategories, categoryColor, categoryOf, INCOME_IDS } from '../core/categories.ts';
 import { addMonths, diffDays, formatDate, isISO, monthName, nextWithDay } from '../core/dates.ts';
 import { billAccount, findUnlisted, goalSaved, loanLeft, mineOf, openDebts, type Debt, summarize } from '../core/economy.ts';
-import { toIcs } from '../core/ics.ts';
+import { inCalendar, toIcs, toRepeatingIcs, type Lasting } from '../core/ics.ts';
 import { describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
 import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
@@ -32,6 +32,7 @@ export function MorePage() {
   const debt = data.loans.filter((l) => !l.deletedAt).reduce((s, l) => s + loanLeft(l, data, recs, today), 0);
   const saved = data.goals.filter((g) => !g.deletedAt).reduce((s, g) => s + goalSaved(g), 0);
   const trash = [...data.bills, ...data.txns, ...data.goals, ...data.loans].filter((x) => x.deletedAt && x.deletedAt > Date.now() - 60 * 864e5).length;
+  const cal = Object.keys(data.settings.inCalendar).length ? inCalendar(data.bills, recs, today, data.settings.inCalendar) : null, toFix = cal ? cal.fresh.length + cal.wrong.length : 0;
   const share = owed > 0 ? `Få ${formatKrRounded(owed)}` : owed < 0 ? `Betala ${formatKrRounded(-owed)}` : 'Dela kostnader';
   return (
     <Page title="Mer" action={<IconButton icon="search" label="Sök" onClick={() => openSheet(<SearchSheet />)} />}>
@@ -51,7 +52,7 @@ export function MorePage() {
         <MenuTile icon="people" color="#b49bff" title="Delat med andra" note={share} to="mer/delat" />
         <MenuTile icon="percent" color="#ff8a7a" title="Lån" note={debt ? `${formatKrRounded(debt)} kvar` : 'När är du skuldfri?'} to="mer/lan" />
         <MenuTile icon="slip" color="#7cc4ff" title="Kvitton" note="Öppet köp och garanti" to="mer/kvitton" />
-        <MenuTile icon="bell" color="#ffd15c" title="Påminnelser" note="I telefonens kalender" to="mer/paminnelser" />
+        <MenuTile icon="bell" color="#ffd15c" title="Påminnelser" note={toFix ? `${toFix} att uppdatera` : 'I telefonens kalender'} to="mer/paminnelser" />
       </div></Section>
       <Section title="Verktyg">
         <div className="links">
@@ -310,10 +311,22 @@ export function BillAccountPage() {
 export function RemindersPage() {
   const { data, recs, today } = useApp();
   const [days, setDays] = useState(String(data.settings.remindDays));
-  const [months, setMonths] = useState('3');
-  const list = occurrences(data.bills, recs, today, addMonths(today, Number(months)), today).filter((o) => o.bill.kind === 'bill' && o.status !== 'paid' && o.status !== 'skipped' && !(o.bill.autoMark));
-  const save = async () => {
-    if (await giveFile('brakoll-rakningar.ics', 'text/calendar', toIcs(list, Number(days), Date.now()))) { void updateSettings({ remindDays: Number(days) }); toast('Kalenderfilen är klar'); }
+  const [months, setMonths] = useState('0');
+  const forever = months === '0';
+  const own = data.bills.filter((b) => b.kind === 'bill' && !b.deletedAt && !b.paused && !b.autoMark);
+  const cal = useMemo(() => inCalendar(data.bills, recs, today, data.settings.inCalendar), [data, recs, today]);
+  const list = forever ? [] : occurrences(own, recs, today, addMonths(today, Number(months)), today).filter((o) => o.status !== 'paid' && o.status !== 'skipped');
+  const autos = data.bills.some((b) => b.kind === 'bill' && !b.deletedAt && b.autoMark), some = cal.fresh.length < cal.all.length, count = forever ? cal.fresh.length : list.length;
+  const give = async (rows: Lasting[] | null) => {
+    const text = rows ? toRepeatingIcs(rows, Number(days), Date.now()) : toIcs(list, Number(days), Date.now());
+    if (!(await giveFile('brakoll-rakningar.ics', 'text/calendar', text))) return;
+    void updateSettings({ remindDays: Number(days), ...(rows && { inCalendar: { ...data.settings.inCalendar, ...Object.fromEntries(rows.map((r) => [r.bill.id, r.key])) } }) });
+    toast('Kalenderfilen är klar');
+  };
+  const cleared = () => {
+    const left = { ...data.settings.inCalendar };
+    for (const w of cal.wrong) delete left[w.id];
+    void updateSettings({ inCalendar: left });
   };
   const badge = async () => {
     if (data.settings.badge) { void updateSettings({ badge: false }); return; }
@@ -324,11 +337,17 @@ export function RemindersPage() {
   };
   return (
     <Page title="Påminnelser" backTo="mer">
-      <p className="lead">Appen har ingen server och kan därför inte skicka notiser själv. Lägg räkningarna i telefonens kalender, så påminner den dig klockan nio.</p>
+      <p className="lead">Lägg räkningarna i telefonens kalender, så påminner den dig klockan nio.</p>
       <SelectField label="Påminn mig" value={days} onChange={setDays} options={[['0', 'Samma dag'], ['1', 'Dagen före'], ['2', 'Två dagar före'], ['3', 'Tre dagar före'], ['7', 'En vecka före']]} />
-      <SelectField label="Hur långt fram" value={months} onChange={setMonths} options={[['1', 'En månad'], ['3', 'Tre månader'], ['6', 'Ett halvår'], ['12', 'Ett år']]} />
-      <Button kind="main" full icon="calendar" disabled={!list.length} onClick={() => void save()}>{list.length ? `Lägg ${list.length} räkningar i kalendern` : 'Inga räkningar att påminna om'}</Button>
-      <p className="aside-line">Räkningar som bockas av automatiskt är inte med. Gör om det här när du har lagt till nya räkningar.</p>
+      <SelectField label="Hur långt fram" value={months} onChange={setMonths} options={[['0', 'Tills vidare, lägg in en gång'], ['3', 'Tre månader, dag för dag'], ['12', 'Ett år, dag för dag']]} />
+      {forever && count > 0 && Number(days) < 3 && <p className="tip tip-first"><Icon name="info" /><span>Kalendern vet inte när banken har stängt. <button type="button" className="textlink" onClick={() => setDays('3')}>Välj tre dagar före</button> så hinner du även vid en helg.</span></p>}
+      {forever && cal.wrong.length > 0 && <div className="note"><Icon name="info" /><div><p><b>Stämmer inte längre i kalendern</b></p><p>{cal.wrong.map((w) => `${w.name} (${w.why})`).join(', ')}. Ta bort {cal.wrong.length === 1 ? 'den' : 'dem'} i kalendern först.</p><button type="button" className="textlink" onClick={cleared}>Jag har tagit bort {cal.wrong.length === 1 ? 'den' : 'dem'}</button></div></div>}
+      {forever && !count && some
+        ? <><p className="done-line"><Icon name="check" />{cal.all.length === 1 ? 'Räkningen har lagts' : `Alla ${cal.all.length} räkningar har lagts`} i kalendern</p><Button full icon="calendar" onClick={() => void give(cal.all)}>Lägg in alla igen</Button></>
+        : <Button kind="main" full icon="calendar" disabled={!count} onClick={() => void give(forever ? cal.fresh : null)}>{count ? `Lägg ${count} ${forever && some ? (count === 1 ? 'ny räkning' : 'nya räkningar') : count === 1 ? 'räkning' : 'räkningar'} i kalendern` : 'Inga räkningar att påminna om'}</Button>}
+      {forever && count > 0 && some && <p className="aside-line">{cal.fresh.map((r) => r.bill.name).join(', ')}. De andra har du redan lagt in. <button type="button" className="textlink" onClick={() => void give(cal.all)}>Lägg in alla igen</button></p>}
+      <p className="aside-line">{forever ? 'Varje räkning upprepas av sig själv. Påminnelsen kommer även om du redan har betalat.' : 'Varje förfallodag blir en egen händelse med belopp och OCR. Gör om det när tiden har gått ut.'}{autos && ' Räkningar som bockas av automatiskt är inte med.'}</p>
+      {forever && count > 0 && !some && <p className="aside-line">Välj gärna en egen kalender för dem, till exempel Räkningar. Då kan du ta bort alla på en gång.</p>}
       <Section title="Siffra på ikonen"><Button onClick={() => void badge()}>{data.settings.badge ? 'Stäng av siffran' : 'Visa antal räkningar att betala'}</Button><p className="aside-line">Siffran uppdateras när du öppnar appen.</p></Section>
     </Page>
   );

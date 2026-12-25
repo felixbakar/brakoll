@@ -3,7 +3,7 @@ import { addDays, type ISO } from '../core/dates.ts';
 import type { Buy } from '../core/parse-buy.ts';
 import type { ParsedBill } from '../core/parse-bill.ts';
 import { termDates } from '../core/recurrence.ts';
-import { formatKr, type Ore } from '../core/money.ts';
+import { formatKr, type Ore, many } from '../core/money.ts';
 import { ruleKey } from '../core/categories.ts';
 import type { Debt } from '../core/economy.ts';
 import type { Duplicate } from '../core/duplicates.ts';
@@ -41,7 +41,7 @@ export function removePart(o: Occ, i: number) {
   return commit([recChange(o, { parts: (getState().recs.get(o.id)?.parts ?? []).filter((_, k) => k !== i) })], 'Delbetalningen är borttagen');
 }
 export function payMany(list: Occ[]) {
-  return commit(list.map((o) => recChange(o, { status: 'paid', paidOn: getState().today, amount: o.amount, due: o.due, auto: false })), `${list.length} räkningar betalda`);
+  return commit(list.map((o) => recChange(o, { status: 'paid', paidOn: getState().today, amount: o.amount, due: o.due, auto: false })), many(list.length, 'räkning betald', 'räkningar betalda'));
 }
 /** Squares things with one person: what they owed is paid back, my parts are sent. */
 export function settleDebts(list: Debt[]) {
@@ -130,7 +130,7 @@ export function setBudget(category: string, amount: Ore) {
 export function importBank(c: ImportChoice) {
   const { data, recs } = getState(), x = importChanges(c, data, recs, fresh);
   const changes: Change[] = [...x.recs.map((value) => ({ table: 'recs' as const, value })), ...x.txns.map((value) => ({ table: 'txns' as const, value })), { table: 'settings', value: x.settings }];
-  const done = [c.pays.length && `${c.pays.length} ${c.pays.length === 1 ? 'räkning betald' : 'räkningar betalda'}`, c.txns.length && `${c.txns.length} köp inlästa`].filter(Boolean);
+  const done = [c.pays.length && many(c.pays.length, 'räkning betald', 'räkningar betalda'), c.txns.length && many(c.txns.length, 'köp inläst', 'köp inlästa')].filter(Boolean);
   return commit(changes, done.length ? done.join(', ') : undefined);
 }
 

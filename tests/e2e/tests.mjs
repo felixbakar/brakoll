@@ -370,6 +370,22 @@ export const tests = [
     await go(page, 'mer/abonnemang'); await has(page.locator('main'), 'Spotify 119 kr varje månad');
   }],
 
+  ['reminders are put in the calendar once, and only new ones after that', async ({ page, url, tmp }) => {
+    const { readFileSync } = await import('node:fs');
+    await page.goto(url); await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' }); await go(page, 'mer/paminnelser');
+    const main = page.locator('main'), save = async (name) => { const dl = page.waitForEvent('download'); await main.getByRole('button', { name }).click(); const f = tmp() + '/r.ics'; await (await dl).saveAs(f); return readFileSync(f, 'utf8').replace(/\r\n /g, ''); };
+    await main.getByRole('button', { name: 'Välj tre dagar före' }).click();
+    const first = await save('Lägg 1 räkning i kalendern');
+    assert.match(first, /DTSTART;VALUE=DATE:20261231/); assert.match(first, /RRULE:FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1/); assert.match(first, /TRIGGER:-P2DT15H/);
+    await has(main, 'Räkningen har lagts i kalendern');
+    await go(page, 'hem'); await addBill(page, { name: 'Netflix', amount: '149', due: '2027-01-05' }); await go(page, 'mer'); await has(main, '1 att uppdatera'); await go(page, 'mer/paminnelser');
+    const second = await save('Lägg 1 ny räkning i kalendern'); assert.match(second, /Betala Netflix/); assert.doesNotMatch(second, /Hyra/);
+    await has(main, 'Alla 2 räkningar har lagts i kalendern'); await saved(page); await page.reload(); await has(main, 'Alla 2 räkningar har lagts i kalendern');
+    await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click(); await main.getByText('Hyra', { exact: true }).click(); await main.getByRole('button', { name: 'Pausa', exact: true }).click();
+    await go(page, 'mer/paminnelser'); await has(main, 'Hyra (pausad). Ta bort den i kalendern först.'); await main.getByRole('button', { name: 'Jag har tagit bort den' }).click();
+    await has(main, 'Räkningen har lagts i kalendern'); assert.equal(await main.getByText('Stämmer inte längre').count(), 0);
+  }],
+
   ['the backup restores everything on a new phone', async ({ page, browser, url, tmp }) => {
     await page.goto(url);
     await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
@@ -395,7 +411,7 @@ export const tests = [
     await has(sheet(p), 'Fel lösenord');
     await sheet(p).getByLabel('Filens lösenord').fill('kaktus');
     await sheet(p).getByRole('button', { name: 'Öppna' }).click();
-    await has(sheet(p), 'med 1 räkningar');
+    await has(sheet(p), 'med 1 räkning, 0 utgifter');
     await sheet(p).getByRole('button', { name: 'Läs in', exact: true }).click();
     await has(p.locator('.hero'), 'Kvar att betala 6 450 kr');
     await p.reload();

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { billFromRecurring, decodeText, parseCsv, readTable, tidyName, type BankRow, type Recurring } from '../core/bankfile.ts';
 import { allCategories, guessCategory, guessIncome, INCOME_IDS } from '../core/categories.ts';
 import { nthDay, formatDate } from '../core/dates.ts';
-import { formatKr } from '../core/money.ts';
+import { formatKr, many } from '../core/money.ts';
 import { parseBill } from '../core/parse-bill.ts';
 import { readStatement } from '../core/pdf-statement.ts';
 import { invoiceText, PdfError, readPdf } from '../core/pdf.ts';
@@ -103,7 +103,7 @@ export function ImportSheet({ file }: { file?: File } = {}) {
           <button type="button" className="iconbtn" aria-label={`Lägg in ${x.row.text} ändå`} onClick={() => setP({ ...p, same: p.same.filter((y) => y !== x), rest: [...p.rest, x.row] })}><Icon name="plus" size={20} /></button></li>)}</ul>
       </Section>}
       {!p.matches.length && !p.rest.length && !p.same.length && <p className="lead">Allt i filen finns redan i appen.</p>}
-      {(p.known > 0 || p.skipped > 0) && <p className="aside-line">{[p.known > 0 && `${p.known} rader fanns redan`, p.skipped > 0 && `${p.skipped} rader utan datum eller belopp hoppades över`].filter(Boolean).join(', ')}.</p>}
+      {(p.known > 0 || p.skipped > 0) && <p className="aside-line">{[p.known > 0 && many(p.known, 'rad fanns redan', 'rader fanns redan'), p.skipped > 0 && `${many(p.skipped, 'rad', 'rader')} utan datum eller belopp hoppades över`].filter(Boolean).join(', ')}.</p>}
     </Sheet>
   );
 }

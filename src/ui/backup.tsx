@@ -1,3 +1,4 @@
+import { many } from '../core/money.ts';
 import { useEffect, useState } from 'react';
 import { BackupError, fromBase64, makeBackup, openBackup, toBase64, type BackupFile } from '../core/backup.ts';
 import { formatDate, localToday } from '../core/dates.ts';
@@ -107,9 +108,9 @@ export function RestoreSheet() {
       : asks ? <Button kind="main" full disabled={!pw || busy} onClick={() => void tryOpen(text, pw)}>{busy ? 'Öppnar …' : 'Öppna'}</Button>
         : <Button kind="main" full icon="upload" onClick={() => pickFile('.json,application/json', (f) => void f.text().then((t) => { setText(t); return tryOpen(t, ''); }))}>Välj fil</Button>}>
       {found ? <>
-        <p className="sheet-text">Backup från <b>{found.exportedAt ? formatDate(found.exportedAt.slice(0, 10), today) : 'okänt datum'}</b> med {found.data.bills.filter((b) => !b.deletedAt).length} räkningar, {found.data.txns.filter((t) => !t.deletedAt).length} utgifter och {found.files.length} bilder.</p>
+        <p className="sheet-text">Backup från <b>{found.exportedAt ? formatDate(found.exportedAt.slice(0, 10), today) : 'okänt datum'}</b> med {many(found.data.bills.filter((b) => !b.deletedAt).length, 'räkning', 'räkningar')}, {many(found.data.txns.filter((t) => !t.deletedAt).length, 'utgift', 'utgifter')} och {many(found.files.length, 'bild', 'bilder')}.</p>
         {mine > 0 && <p className="sheet-text"><b>Slå ihop</b> behåller det du har och lägger till det som är nytt, till exempel från en annan telefon. <b>Ersätt allt</b> gör appen likadan som backupen.</p>}
-        {found.dropped > 0 && <p className="note note-bad"><Icon name="warn" size={18} />{found.dropped} poster i filen var skadade och tas inte med.</p>}
+        {found.dropped > 0 && <p className="note note-bad"><Icon name="warn" size={18} />{found.dropped === 1 ? 'En post i filen var skadad' : `${found.dropped} poster i filen var skadade`} och tas inte med.</p>}
       </> : asks ? <TextField label="Filens lösenord" value={pw} onChange={setPw} type="password" autoComplete="current-password" error={error || null} />
         : <p className="sheet-text">Välj en fil som du har sparat från appen. Du får se vad den innehåller innan något ändras.</p>}
       {error && !asks && <p className="note note-bad" role="alert"><Icon name="warn" size={18} />{error}</p>}

@@ -74,3 +74,6 @@ export function parseAmount(input: string): Ore | null {
 export function shareOf(ore: Ore, percent: number): Ore {
   return Math.round((ore * percent) / 100);
 }
+
+/** "1 räkning", "2 räkningar". */
+export const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;

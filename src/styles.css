@@ -198,10 +198,11 @@ a.btn { text-decoration: none; color: inherit; }
 
 .tip, .note { display: flex; gap: 12px; align-items: flex-start; border-radius: 20px; padding: 14px 16px; background: var(--accent-soft); }
 .tip { width: 100%; margin-top: 16px; }
-.tip b { color: var(--link); } .tip-first { margin: 0 0 6px; }
+.tip b { color: var(--link); } .tip-first { margin: 0 0 14px; }
 .tip .icon, .note > .icon { color: var(--link); margin-top: 2px; }
 .sheet .tip { margin: 0 0 18px; }
-.note { margin: 14px 0; }
+.note { margin: 14px 0; } .note p { margin: 0 0 2px; }
+.done-line { display: flex; align-items: center; gap: 8px; margin: 14px 0; font-weight: 600; color: var(--link); }
 .note-bad { background: var(--red-soft); } .note-bad > .icon { color: var(--red); }
 .note-good { background: var(--accent-soft); }
 

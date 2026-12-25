@@ -3,7 +3,7 @@ import { allCategories, categoryColor, categoryOf, guessCategory, INCOME_IDS } f
 import { addDays, addMonths, diffDays, formatDate, isISO, monthName, monthOf } from '../core/dates.ts';
 import { findDuplicates } from '../core/duplicates.ts';
 import { frequentBuys, mineOf } from '../core/economy.ts';
-import { formatKr, shareOf } from '../core/money.ts';
+import { formatKr, shareOf, many } from '../core/money.ts';
 import type { Txn } from '../core/types.ts';
 import { remove, removeDuplicates, sameShop, saveTxn, saveTxnForAll, storePhoto } from '../data/actions.ts';
 import { useApp } from '../data/store.ts';
@@ -142,7 +142,7 @@ export function ReceiptsPage() {
   const rest = all.filter((t) => !soon.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
   const line = (t: Txn) => {
     const w = t.warrantyUntil;
-    return [t.returnBy && t.returnBy >= today ? `Öppet köp till ${formatDate(t.returnBy, today)}, ${diffDays(today, t.returnBy)} dagar kvar` : null, w ? (w >= today ? `Garanti till ${formatDate(w, today)}` : 'Garantin har gått ut') : null].filter(Boolean).join('. ') || `Köpt ${formatDate(t.date, today)}`;
+    return [t.returnBy && t.returnBy >= today ? `Öppet köp till ${formatDate(t.returnBy, today)}, ${t.returnBy === today ? 'sista dagen' : `${many(diffDays(today, t.returnBy), 'dag', 'dagar')} kvar`}` : null, w ? (w >= today ? `Garanti till ${formatDate(w, today)}` : 'Garantin har gått ut') : null].filter(Boolean).join('. ') || `Köpt ${formatDate(t.date, today)}`;
   };
   const list = (l: Txn[]) => <ul className="occs">{l.map((t) => <li key={t.id}><button type="button" className="txn" onClick={() => openSheet(<TxnForm txn={t} />)}><CategoryIcon id={t.category} /><span className="occ-text"><b>{t.text || 'Köp'}</b><small>{line(t)}</small></span>{!!t.files?.length && <Icon name="slip" size={18} />}<b className="num">{formatKr(t.amount)}</b></button></li>)}</ul>;
   return (
