@@ -46,7 +46,7 @@ export function MorePage() {
       </Section>
       <Section title="Verktyg">
         <div className="links">
-          <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="Bocka av räkningar från en CSV- eller Excel-fil" onClick={() => openSheet(<ImportSheet />)} />
+          <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="Bocka av räkningar från en CSV-, Excel- eller PDF-fil" onClick={() => openSheet(<ImportSheet />)} />
           <LinkRow icon="bell" color="#ffd15c" title="Påminnelser" text="Lägg räkningarna i telefonens kalender" onClick={() => go('mer/paminnelser')} />
           <LinkRow icon="download" color="#3ddc97" title="Backup" onClick={() => go('mer/backup')} />
           <LinkRow icon="gear" color="#a9b8d4" title="Inställningar" text="Tema, kodlås, löneperiod" onClick={() => go('mer/installningar')} />

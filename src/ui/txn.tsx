@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { allCategories, categoryColor, categoryOf, guessCategory, INCOME_IDS } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, isISO, monthName, monthOf } from '../core/dates.ts';
+import { findDuplicates } from '../core/duplicates.ts';
 import { frequentBuys, mineOf } from '../core/economy.ts';
 import { formatKr, shareOf } from '../core/money.ts';
 import type { Txn } from '../core/types.ts';
-import { remove, sameShop, saveTxn, saveTxnForAll, storePhoto } from '../data/actions.ts';
+import { remove, removeDuplicates, sameShop, saveTxn, saveTxnForAll, storePhoto } from '../data/actions.ts';
 import { useApp } from '../data/store.ts';
 import { closeSheet, openSheet } from './shell.ts';
 import { AmountField, Button, CategoryIcon, DateField, Empty, Page, pickFile, Section, SelectField, Sheet, TextField, Toggle, useAmount, cx } from './parts.tsx';
@@ -89,8 +90,25 @@ export function TxnRow({ t }: { t: Txn }) {
   );
 }
 
+/** Lets the user look through purchases that are counted twice before the copies go to the trash. */
+function DuplicatesSheet() {
+  const { data, recs, today } = useApp();
+  const [list] = useState(() => findDuplicates(data, recs, today));
+  const [keep, setKeep] = useState<Set<string>>(new Set());
+  const picked = list.filter((x) => !keep.has(x.extra.id));
+  return (
+    <Sheet title="Finns två gånger?" footer={<Button kind="main" full disabled={!picked.length} onClick={() => { closeSheet(); void removeDuplicates(picked); }}>Ta bort {picked.length} {picked.length === 1 ? 'dubblett' : 'dubbletter'}</Button>}>
+      <p className="sheet-text">De här raderna från banken finns redan som betald räkning eller som köp du skrivit in själv. Raden från banken tas bort, det andra ligger kvar.</p>
+      <ul className="occs">{list.map(({ extra, occ, txn }) => { const on = !keep.has(extra.id); return (
+        <li key={extra.id} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}><span className="occ-main"><CategoryIcon id={extra.category} /><span className="occ-text"><b>{extra.text}</b><small>{formatDate(extra.date, today)}, samma som {occ ? `räkningen ${occ.bill.name}` : txn!.text || 'ditt eget köp'}</small></span><b className="num">{formatKr(extra.amount)}</b></span>
+          <button type="button" className="punch" aria-pressed={on} aria-label={`Ta bort ${extra.text}`} onClick={() => { const n = new Set(keep); if (on) n.add(extra.id); else n.delete(extra.id); setKeep(n); }}><Icon name="check" size={18} /></button></li>); })}</ul>
+    </Sheet>
+  );
+}
+
 export function TxnsPage() {
-  const { data, today } = useApp();
+  const { data, recs, today } = useApp();
+  const twice = useMemo(() => findDuplicates(data, recs, today), [data, recs, today]);
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(100);
   const all = useMemo(() => data.txns.filter((t) => !t.deletedAt).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt), [data.txns]);
@@ -105,6 +123,7 @@ export function TxnsPage() {
         ? <Empty icon="wallet" title="Inget inlagt än" text="Skriv in köp när de händer, eller läs in en fil från banken så kommer allt på en gång."><Button kind="main" icon="plus" onClick={() => openSheet(<TxnForm />)}>Lägg till utgift</Button></Empty>
         : <>
           <div className="toolbar"><div className="searchbox"><Icon name="search" size={20} /><input type="search" aria-label="Sök bland utgifter" placeholder="Sök" value={q} onChange={(e: { target: HTMLInputElement }) => setQ(e.target.value)} /></div><Button icon="plus" onClick={() => openSheet(<TxnForm />)}>Ny</Button></div>
+          {!q && twice.length > 0 && <button type="button" className="tip tip-first" onClick={() => openSheet(<DuplicatesSheet />)}><Icon name="copy" /><span>{twice.length === 1 ? 'Ett köp ser ut att finnas två gånger' : `${twice.length} köp ser ut att finnas två gånger`}. <b>Visa</b></span></button>}
           {q && <p className="aside-line">{hits.length} träffar, {formatKr(total(hits))}</p>}
           {[...months].map(([m, list]) => <Section key={m} title={monthName(m, today).replace(/^./, (c) => c.toUpperCase())} aside={q || hits.length > limit ? undefined : formatKr(total(list))}><ul className="occs">{list.map((t) => <TxnRow key={t.id} t={t} />)}</ul></Section>)}
           {hits.length > limit && <Button full onClick={() => setLimit(limit + 200)}>Visa fler</Button>}

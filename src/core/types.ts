@@ -139,6 +139,7 @@ export interface Settings extends Entity {
   /** `at` separates what happened before and after the balance was typed in on the same day. */
   balance: { amount: Ore; date: ISO; at?: number } | null;
   /** Everyday spending per day used by the forecast. */
+  /** What food and other everyday purchases cost per day. 0: worked out from what is logged. -1: leave it out. */
   dailySpend: Ore;
   floor: Ore;
   categories: CustomCategory[];

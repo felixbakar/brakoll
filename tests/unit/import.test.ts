@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseBill } from '../../src/core/parse-bill.ts';
 import { checkOcr, luhnValid, readGiro } from '../../src/core/ocr.ts';
-import { billFromRecurring, decodeText, findRecurring, findTwins, isDone, makeRows, matchRows, parseCsv, readTable, tidyName } from '../../src/core/bankfile.ts';
+import { billFromRecurring, decodeText, findRecurring, findTwins, historyOf, isDone, makeRows, matchRows, parseCsv, readTable, tidyName } from '../../src/core/bankfile.ts';
 import { readXlsx } from '../../src/core/xlsx.ts';
-import { guessCategory } from '../../src/core/categories.ts';
+import { guessCategory, guessIncome } from '../../src/core/categories.ts';
+import { findDuplicates } from '../../src/core/duplicates.ts';
 import { findUnlisted } from '../../src/core/economy.ts';
 import { occurrences } from '../../src/core/bills.ts';
 import { makeBackup, openBackup, BackupError } from '../../src/core/backup.ts';
@@ -203,8 +204,9 @@ test('repeated payments become bills', () => {
   const found = findRecurring(rows, [], T);
   assert.deepEqual(found.map((r) => [r.text, r.varies]), [['KATTVAKTEN', true], ['SPOTIFY AB', false]], 'what stopped in July is not suggested');
   const [cat, music] = found.map((r) => billFromRecurring(r, [], T));
-  assert.deepEqual([cat.name, cat.category, cat.method, cat.variable, cat.terms[0].start], ['Kattvakten', 'ovrigt', 'manual', true, '2027-01-05'], 'the next date is never in the past');
-  assert.deepEqual([music.name, music.method, music.autoMark, music.subscription, music.terms[0].start], ['Spotify', 'card', true, true, '2026-12-30']);
+  assert.deepEqual([cat.name, cat.category, cat.method, cat.variable, cat.terms[0].start], ['Kattvakten', 'ovrigt', 'manual', true, '2026-10-05'], 'from the first payment');
+  assert.deepEqual(historyOf(found[0], T), { start: '2026-10-05', paid: [{ nominal: '2026-10-05', row: found[0].rows[0] }, { nominal: '2026-11-05', row: found[0].rows[1] }], unknown: ['2026-12-05'] }, 'December is not in the file');
+  assert.deepEqual([music.name, music.method, music.autoMark, music.subscription, music.terms[0].start], ['Spotify', 'card', true, true, '2026-10-30']);
 });
 
 test('earlier purchases reveal a forgotten subscription', () => {
@@ -229,4 +231,30 @@ test('what is ticked off or typed in already is not counted twice', () => {
   assert.deepEqual(twins([t('a', '2026-12-17', 'Kaffe')]), [], 'another day and another name');
   assert.deepEqual(twins([t('a', '2026-12-20', 'Espresso house 412', 'x')]), ['2026-12-20 a'], 'the same row from another kind of file');
   assert.deepEqual(twins([t('a', '2026-12-20', 'ESPRESSO HOUSE', file[0].hash)]), [], 'a row of this very file is found by its fingerprint instead');
+});
+
+test('duplicates from earlier bank files are found', () => {
+  const t = (id: string, date: string, text: string, amount: number, hash: string | null) => ({ id, createdAt: 0, updatedAt: 0, date, amount, kind: 'expense' as const, category: 'ovrigt', text, hash });
+  const bills = [bill({ id: 'h', name: 'Hyra', start: '2026-10-28', amount: 645000 })], paid = recMap(rec('h', '2026-11-28', { amount: 645000, paidOn: '2026-11-27' }), rec('h', '2026-10-28', { amount: 645000, paidOn: '2026-10-28', txHash: 'z' }));
+  const txns = [t('1', '2026-11-27', 'Bostadsbolaget', 645000, 'a'), t('2', '2026-10-28', 'Bostadsbolaget', 645000, 'b'), t('3', '2026-12-20', 'Espresso House', 4500, 'c'), t('4', '2026-12-20', 'Kaffe', 4500, null), t('5', '2026-12-01', 'Espresso House', 4500, 'd'), t('6', '2026-11-27', 'Willys', 645000, 'e')];
+  const found = findDuplicates(data({ bills, txns } as never), paid, T);
+  assert.deepEqual(found.map((x) => [x.extra.id, x.occ?.nominal ?? x.txn!.id]), [['3', '4'], ['1', '2026-11-28']]);
+});
+
+test('the salary is found in the bank file', () => {
+  const row = (date: string, text: string, amount: number) => ({ date, text, amount: amount * 100 });
+  const found = findRecurring([row('2026-10-23', 'Lön Mejeriet AB', 21000), row('2026-11-25', 'Lön Mejeriet AB', 22400), row('2026-12-23', 'Lön Mejeriet AB', 21800), row('2026-11-01', 'Swish Sam', 200), row('2026-12-01', 'Swish Sam', 200), row('2026-11-20', 'Barnbidrag Försäkringskassan', 650), row('2026-12-18', 'Barnbidrag Försäkringskassan', 650)], [], T);
+  assert.deepEqual(found.map((r) => [r.amount, r.day, !!r.income]), [[2180000, 23, true], [65000, 20, true]], 'small sums from friends are not a salary');
+  const pay = billFromRecurring(found[0], [], T); assert.deepEqual([pay.kind, pay.name, pay.category, pay.autoMark, pay.variable, pay.terms[0].start], ['income', 'Lön', 'lon', true, true, '2026-10-23']);
+  assert.equal(billFromRecurring(found[1], [], T).category, 'bidrag');
+  assert.deepEqual(['LÖN', 'Löner december', 'CSN', 'Swish Sam', 'Pension AMF'].map((x) => guessIncome(x)), ['lon', 'lon', 'bidrag', 'annan-inkomst', 'bidrag']);
+  const txns = [['a', '2026-11-25'], ['b', '2026-12-23']].map(([id, date]) => ({ id, createdAt: 0, updatedAt: 0, date, amount: 2100000, kind: 'income' as const, category: 'lon', text: 'Lön Nya jobbet', hash: id }));
+  assert.equal(findUnlisted(data({ txns } as never), T).length, 1); assert.equal(findUnlisted(data({ txns, bills: [bill({ kind: 'income', name: 'Månadslön', category: 'lon' })] } as never), T).length, 0, 'one salary is enough');
+});
+
+test('the balance is read from the newest row, in either direction', () => {
+  const of = (body: string) => readTable(parseCsv('Datum;Text;Belopp;Saldo\n' + body)).balance;
+  assert.deepEqual(of('2026-12-22;B;-10,00;90,00\n2026-12-22;A;-10,00;100,00\n2026-12-20;Z;-5,00;110,00'), { amount: 9000, date: '2026-12-22' });
+  assert.deepEqual(of('2026-12-20;Z;-5,00;110,00\n2026-12-22;A;-10,00;100,00\n2026-12-22;B;-10,00;90,00'), { amount: 9000, date: '2026-12-22' });
+  assert.equal(readTable(parseCsv('Datum;Text;Belopp\n2026-12-22;B;-10,00')).balance, null);
 });

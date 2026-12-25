@@ -189,7 +189,7 @@ svg { display: block; flex: none; }
 
 .tip, .note { display: flex; gap: 12px; align-items: flex-start; border-radius: 20px; padding: 14px 16px; background: var(--accent-soft); }
 .tip { width: 100%; margin-top: 16px; }
-.tip b { color: var(--link); }
+.tip b { color: var(--link); } .tip-first { margin: 0 0 6px; }
 .tip .icon, .note > .icon { color: var(--link); margin-top: 2px; }
 .sheet .tip { margin: 0 0 18px; }
 .note { margin: 14px 0; }

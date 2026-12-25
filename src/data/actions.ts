@@ -5,7 +5,8 @@ import { termDates } from '../core/recurrence.ts';
 import { formatKr, type Ore } from '../core/money.ts';
 import { ruleKey } from '../core/categories.ts';
 import type { Debt } from '../core/economy.ts';
-import { billFromRecurring, tidyName, type BankRow, type Recurring } from '../core/bankfile.ts';
+import type { Duplicate } from '../core/duplicates.ts';
+import { billFromRecurring, historyOf, tidyName, type Balance, type BankRow, type Recurring } from '../core/bankfile.ts';
 import { readBill } from '../core/validate.ts';
 import type { Bill, Entity, Part, Rec, Term, Txn } from '../core/types.ts';
 import { commit, fresh, getState, newId, stamp, toast, type Change } from './store.ts';
@@ -116,7 +117,7 @@ export function setBudget(category: string, amount: Ore) {
 }
 
 /** `same` are rows for things already in the app. Only their fingerprint is saved. */
-export interface ImportChoice { pays: { occ: Occ; row: BankRow }[]; txns: { row: BankRow; category: string; learned: boolean }[]; same: Same[] }
+export interface ImportChoice { pays: { occ: Occ; row: BankRow }[]; txns: { row: BankRow; category: string; learned: boolean }[]; same: Same[]; balance?: Balance | null }
 /** A bank row and what it already is in the app: a bill, one part of a bill, or a purchase. */
 export interface Same { row: BankRow; occ?: Occ; part?: Part; txn?: Txn }
 
@@ -139,16 +140,38 @@ export function importBank(c: ImportChoice) {
     const i = rules.findIndex((r) => r.match === match);
     if (i >= 0) rules[i] = { match, category }; else rules.push({ match, category });
   }
-  changes.push({ table: 'settings', value: { ...data.settings, rules } });
+  changes.push({ table: 'settings', value: { ...data.settings, rules, ...(c.balance ? { balance: c.balance } : {}) } });
   const done = [c.pays.length && `${c.pays.length} ${c.pays.length === 1 ? 'räkning betald' : 'räkningar betalda'}`, c.txns.length && `${c.txns.length} köp inlästa`].filter(Boolean);
   return commit(changes, done.length ? done.join(', ') : undefined);
 }
 
-/** Bills for payments that come back every month in the bank rows. */
+/** Takes away the copy from the bank. What stays gets its fingerprint, so the next bank file knows it. */
+export function removeDuplicates(list: Duplicate[]) {
+  const changes = list.flatMap(({ extra, occ, txn }): Change[] => [
+    { table: 'txns', value: { ...extra, deletedAt: stamp() } },
+    occ ? recChange(occ, { txHash: extra.hash }) : { table: 'txns', value: { ...txn!, hash: extra.hash } },
+  ]);
+  return commit(changes, `${list.length} ${list.length === 1 ? 'dubblett' : 'dubbletter'} borttagna`.replace(/^1 dubblett borttagna/, '1 dubblett borttagen'));
+}
+
+/** Bills for payments that come back every month in the bank rows, with those payments as their history. */
 export function addRecurring(list: Recurring[]) {
-  const { data, today } = getState();
-  const bills = list.map((r) => readBill(fresh(billFromRecurring(r, data.settings.rules, today)))).filter((b): b is Bill => !!b);
-  return commit(bills.map((value) => ({ table: 'bills' as const, value })), bills.length === 1 ? `${bills[0].name} är tillagd` : `${bills.length} räkningar är tillagda`);
+  const { data, today } = getState(), changes: Change[] = [], names: string[] = [];
+  for (const r of list) {
+    const bill = readBill(fresh(billFromRecurring(r, data.settings.rules, today)));
+    if (!bill) continue;
+    names.push(bill.name);
+    changes.push({ table: 'bills', value: bill });
+    const { paid, unknown } = historyOf(r, today);
+    const add = (nominal: ISO, more: Partial<Rec>) => changes.push({ table: 'recs', value: fresh({ billId: bill.id, nominal, ...more }, occId(bill.id, nominal)) as Rec });
+    for (const { nominal, row } of paid) {
+      add(nominal, { status: 'paid', paidOn: row.date, amount: row.amount, txHash: row.hash });
+      const txn = row.txn && data.txns.find((t) => t.id === row.txn);
+      if (txn) changes.push({ table: 'txns', value: { ...txn, deletedAt: stamp() } }); // it lives on as a paid bill
+    }
+    for (const nominal of unknown) add(nominal, { status: 'skipped' });
+  }
+  return commit(changes, names.length === 1 ? `${names[0]} är tillagd` : `${names.length} är tillagda`);
 }
 
 /** Hashes of bank rows that are already in the app, however they were used. */

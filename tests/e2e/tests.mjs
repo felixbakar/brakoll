@@ -182,6 +182,30 @@ export const tests = [
     await has(sheet(page), 'Allt i filen finns redan i appen');
   }],
 
+  ['a purchase counted twice can be cleaned up', async ({ page, url }) => {
+    await page.goto(url);
+    const read = async () => { await add(page, 'Läs in från banken'); const c = page.waitForEvent('filechooser'); await sheet(page).getByRole('button', { name: 'Välj fil' }).click(); await (await c).setFiles({ name: 'k.csv', mimeType: 'text/csv', buffer: Buffer.from('Datum;Text;Belopp\n2026-12-20;ESPRESSO HOUSE;-45,00\n2026-12-21;WILLYS;-300,00\n') }); };
+    await read(); await sheet(page).getByRole('button', { name: 'Läs in 2 rader' }).click(); await page.waitForSelector('dialog', { state: 'detached' });
+    await add(page, 'Utgift'); await sheet(page).getByLabel('Belopp', { exact: true }).fill('45'); await sheet(page).getByLabel('Var eller vad?').fill('Kaffe'); await sheet(page).getByLabel('Datum').fill('2026-12-20');
+    await sheet(page).getByRole('button', { name: /^(Spara|Lägg till)/ }).last().click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
+    await go(page, 'mer/utgifter'); await page.getByRole('button', { name: /finnas två gånger/ }).click(); await has(sheet(page), 'samma som Kaffe');
+    await sheet(page).getByRole('button', { name: 'Ta bort 1 dubblett' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
+    assert.equal(await page.locator('main .txn').count(), 2); assert.equal(await page.getByRole('button', { name: /finnas två gånger/ }).count(), 0);
+    await read(); await has(sheet(page), 'Allt i filen finns redan i appen');
+  }],
+
+  ['one bank file sets up salary, bills and balance', async ({ page, url }) => {
+    await page.goto(url); await add(page, 'Läs in från banken');
+    const c = page.waitForEvent('filechooser'); await sheet(page).getByRole('button', { name: 'Välj fil' }).click();
+    const rows = [['12-23', 'LÖN MEJERIET', '21000,00', '15000,00'], ['12-12', 'NETFLIX.COM', '-99,00', '1'], ['12-05', 'GYMMET ÅRJÄNG', '-299,00', '1'], ['11-25', 'LÖN MEJERIET', '21000,00', '1'], ['11-12', 'NETFLIX.COM', '-99,00', '1'], ['11-05', 'GYMMET ÅRJÄNG', '-299,00', '1']];
+    await (await c).setFiles({ name: 'k.csv', mimeType: 'text/csv', buffer: Buffer.from('Datum;Text;Belopp;Saldo\n' + rows.map((r) => '2026-' + r.join(';')).join('\n')) });
+    await has(sheet(page), 'Uppdatera saldot'); await sheet(page).getByRole('button', { name: 'Lägg till alla 3' }).click(); await saved(page);
+    await sheet(page).getByRole('button', { name: 'Klar' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
+    await go(page, 'hem'); await has(page.locator('.ring-in'), 'Allt är betalt 398 kr 2 av 2 betalda'); await page.reload(); await has(page.locator('.ring-in'), '2 av 2 betalda');
+    await go(page, 'mer/utgifter'); await has(page.locator('main'), 'Inget inlagt än');
+    await go(page, 'analys'); await has(page.locator('main'), 'På kontot nu 15 000 kr'); await has(page.locator('main'), 'Lön'); await has(page.locator('main'), 'Gymmet Årjäng');
+  }],
+
   ['a bill can be paid in parts', async ({ page, url }) => {
     await demo(page, url);
     await row(page, 'Hyra').locator('.occ-main').click();

@@ -89,7 +89,7 @@ export function readSettings(v: unknown): Settings {
     ...(r as object), ...base({ ...r, id: 'settings' }), id: 'settings',
     theme: !r.themeChosen ? 'dark' : r.theme === 'light' || r.theme === 'dark' ? r.theme : 'auto', themeChosen: bool(r.themeChosen), periodDay: int(r.periodDay, 1, 1, 28), soonDays: int(r.soonDays, 5, 0, 30),
     balance: bal && isISO(bal.date) && typeof bal.amount === 'number' ? { amount: int(bal.amount, 0), date: bal.date, at: int(bal.at, 0, 0, 1e14) } : null,
-    dailySpend: int(r.dailySpend, 0, 0), floor: int(r.floor, 0, 0),
+    dailySpend: int(r.dailySpend, 0, -1), floor: int(r.floor, 0, 0),
     categories: (Array.isArray(r.categories) ? r.categories : []).map(obj).filter((c): c is Raw => !!c && idOk(c.id)).map((c) => ({ id: c.id as string, name: str(c.name, 'Kategori'), icon: str(c.icon, 'dots') })),
     rules: (Array.isArray(r.rules) ? r.rules : []).map(obj).filter((c): c is Raw => !!c && idOk(c.match)).map((c) => ({ match: c.match as string, category: str(c.category, 'ovrigt') })).slice(-500),
     remindDays: int(r.remindDays, 1, 0, 14), lastBackup: typeof r.lastBackup === 'number' ? r.lastBackup : null,

@@ -4,7 +4,7 @@
  * A row starts with a date and ends with one or more amounts. Which amount is the balance is
  * settled by arithmetic: it is the one that changes by exactly the other one from row to row.
  */
-import { makeRows, type BankFile } from './bankfile.ts';
+import { makeRows, newestBalance, type BankFile } from './bankfile.ts';
 import { addDays, isISO, make, type ISO } from './dates.ts';
 import { parseAmount, type Ore } from './money.ts';
 import { toLines, type Cell, type PdfText } from './pdf.ts';
@@ -132,5 +132,6 @@ export function readStatement(pdf: PdfText): BankFile {
     else if (!picked.signed && /uttag|debet|\but\b/i.test(head(c)) && !/insättning|\/ ?in/i.test(head(c))) amount = -Math.abs(amount);
     return { date, amount, text: l.text };
   });
-  return { rows: makeRows(raw.filter((r) => r !== null)), skipped: skipped + raw.filter((r) => r === null).length };
+  const held = lines.flatMap((l, i) => (raw[i] ? [{ date: raw[i].date, balance: balance >= 0 ? cell(l, balance)?.v ?? null : null }] : []));
+  return { rows: makeRows(raw.filter((r) => r !== null)), skipped: skipped + raw.filter((r) => r === null).length, balance: newestBalance(held) };
 }

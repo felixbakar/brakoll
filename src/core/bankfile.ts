@@ -1,11 +1,22 @@
-import { guessCategory, INCOME_IDS } from './categories.ts';
+import { guessCategory, guessIncome, INCOME_IDS } from './categories.ts';
 import { addMonths, diffDays, isISO, make, parts, type ISO } from './dates.ts';
 import { parseAmount, type Ore } from './money.ts';
 import type { Occ } from './bills.ts';
 import type { Txn } from './types.ts';
 
 export interface BankRow { date: ISO; amount: Ore; text: string; hash: string }
-export interface BankFile { rows: BankRow[]; skipped: number }
+/** `balance` is what the account held after the newest row, when the file says so. */
+export interface BankFile { rows: BankRow[]; skipped: number; balance?: Balance | null }
+export interface Balance { amount: Ore; date: ISO }
+
+/** Files run in either direction, so the newest row is first or last among those with the newest date. */
+export function newestBalance(list: { date: ISO; balance: Ore | null }[]): Balance | null {
+  const l = list.filter((x) => x.balance !== null);
+  if (!l.length) return null;
+  const down = l[0].date > l[l.length - 1].date, top = l.reduce((a, x) => (x.date > a ? x.date : a), ''), same = l.filter((x) => x.date === top);
+  const pick = down ? same[0] : same[same.length - 1];
+  return { amount: pick.balance!, date: pick.date };
+}
 
 /** Files from Swedish banks are UTF-8 or Windows-1252, never labelled. */
 export function decodeText(bytes: Uint8Array): string {
@@ -83,7 +94,8 @@ export function readTable(table: string[][]): BankFile {
     }
   }
   if (dateCol < 0 || (amountCol < 0 && outCol < 0)) return { rows: [], skipped: table.length };
-  const raw: Omit<BankRow, 'hash'>[] = [];
+  const raw: Omit<BankRow, 'hash'>[] = [], held: { date: ISO; balance: Ore | null }[] = [];
+  const saldo = head >= 0 ? table[head].findIndex((c) => /^(bokfört |disponibelt )?(saldo|balance)$/i.test(c)) : -1;
   let skipped = 0;
   for (const r of table.slice(head + 1)) {
     const date = readDate(r[dateCol] ?? '');
@@ -93,9 +105,10 @@ export function readTable(table: string[][]): BankFile {
       amount = o ? -Math.abs(o) : i ? Math.abs(i) : null;
     }
     if (!date || !amount) { skipped++; continue; }
+    held.push({ date, balance: saldo >= 0 ? parseAmount(r[saldo] ?? '') : null });
     raw.push({ date, amount, text: textCols.map((c) => r[c] ?? '').find((s) => /[a-zåäö0-9]/i.test(s)) ?? '' });
   }
-  return { rows: makeRows(raw), skipped };
+  return { rows: makeRows(raw), skipped, balance: newestBalance(held) };
 }
 
 /** Gives every row a fingerprint. Two identical purchases the same day are two rows, not a duplicate. */
@@ -164,7 +177,15 @@ export function matchRows(rows: BankRow[], open: Occ[]): Match[] {
   return out;
 }
 
-export interface Recurring { text: string; amount: Ore; day: number; count: number; last: ISO; varies: boolean }
+/** Weekends push bills later and salaries earlier, so the day seen most often wins, then the least pushed one. */
+function usualDay(days: number[], income: boolean): number {
+  const n = (d: number) => days.filter((x) => x === d).length;
+  return [...days].sort((a, b) => n(b) - n(a) || (income ? b - a : a - b))[0];
+}
+
+export interface Recurring { text: string; amount: Ore; day: number; count: number; last: ISO; varies: boolean; income?: boolean; rows: SeenRow[] }
+/** One payment behind a repeated bill. `txn` is set when it is already saved as a purchase. */
+export interface SeenRow { date: ISO; amount: Ore; hash: string | null; txn: string | null }
 
 /**
  * Purchases that are in the app already, typed in by hand or read from another kind of file
@@ -189,12 +210,13 @@ export function findTwins(rows: BankRow[], file: BankRow[], txns: Txn[]): { row:
 }
 
 /** Rows that look like a monthly bill the user has not registered yet. With `today`, those that have stopped are left out. */
-export function findRecurring(rows: Pick<BankRow, 'date' | 'amount' | 'text'>[], known: string[], today?: ISO): Recurring[] {
+export function findRecurring(rows: (Pick<BankRow, 'date' | 'amount' | 'text'> & { hash?: string | null; txn?: string })[], known: string[], today?: ISO): Recurring[] {
   const groups = new Map<string, typeof rows>();
   for (const r of rows) {
-    if (r.amount >= 0) continue;
-    const key = words(r.text).slice(0, 2).join(' ');
-    if (key) groups.set(key, [...(groups.get(key) ?? []), r]);
+    // Small sums from friends come back too, but they are not an income to plan with.
+    if (r.amount >= 0 && r.amount < 100_000 && guessIncome(r.text) === 'annan-inkomst') continue;
+    const name = words(r.text).slice(0, 2).join(' '), key = (r.amount > 0 ? '+' : '-') + name;
+    if (name) groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   const out: Recurring[] = [];
   for (const list of groups.values()) {
@@ -203,12 +225,12 @@ export function findRecurring(rows: Pick<BankRow, 'date' | 'amount' | 'text'>[],
     list.sort((a, b) => a.date.localeCompare(b.date));
     const gaps = list.slice(1).map((r, i) => diffDays(list[i].date, r.date));
     if (!gaps.every((g) => g >= 24 && g <= 38)) continue;
-    const amounts = list.map((r) => -r.amount);
+    const income = list[0].amount > 0, amounts = list.map((r) => Math.abs(r.amount));
     if (Math.max(...amounts) > Math.min(...amounts) * 1.6) continue;
     const last = list[list.length - 1];
     if (today && diffDays(last.date, today) > 62) continue; // one month may be missing from the file
     if (known.some((k) => nameLikeness(k, last.text) > 0.49)) continue;
-    out.push({ text: last.text, amount: -last.amount, day: parts(last.date)[2], count: list.length, last: last.date, varies: Math.max(...amounts) > Math.min(...amounts) * 1.03 });
+    out.push({ text: last.text, amount: Math.abs(last.amount), day: usualDay(list.map((r) => parts(r.date)[2]), income), ...(income ? { income } : {}), count: list.length, last: last.date, rows: list.map((r) => ({ date: r.date, amount: Math.abs(r.amount), hash: r.hash ?? null, txn: r.txn ?? null })), varies: Math.max(...amounts) > Math.min(...amounts) * 1.03 });
   }
   return out.sort((a, b) => b.amount - a.amount);
 }
@@ -219,14 +241,29 @@ export function tidyName(text: string): string {
   return s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s&-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : s;
 }
 
+/** The due date a payment belongs to: the one closest in time, in the month before, the same or the next. */
+const dueNear = (date: ISO, day: number): ISO => [0, -1, 1].map((n) => addMonths(date, n, day)).sort((a, b) => Math.abs(diffDays(a, date)) - Math.abs(diffDays(b, date)))[0];
+
+/**
+ * The past of a repeated bill: every payment in the file on its own due date. Due dates after the
+ * last payment that have already passed are not in the file, and nothing is said about them.
+ */
+export function historyOf(r: Recurring, today: ISO): { start: ISO; paid: { nominal: ISO; row: SeenRow }[]; unknown: ISO[] } {
+  const paid = new Map<ISO, SeenRow>();
+  for (const row of r.rows) { const nominal = dueNear(row.date, r.day); if (!paid.has(nominal)) paid.set(nominal, row); }
+  const list = [...paid].map(([nominal, row]) => ({ nominal, row })).sort((a, b) => a.nominal.localeCompare(b.nominal)), unknown: ISO[] = [], last = list[list.length - 1].nominal;
+  for (let n = 1, d = addMonths(last, 1, r.day); d < today; d = addMonths(last, ++n, r.day)) unknown.push(d);
+  return { start: list[0].nominal, paid: list, unknown };
+}
+
 /** The bill a repeated bank row turns into. Streaming is drawn from the card, the rest is left for the user to pay. */
 export function billFromRecurring(r: Recurring, rules: { match: string; category: string }[], today: ISO) {
   const guess = guessCategory(r.text, rules), category = guess && !INCOME_IDS.has(guess.category) ? guess.category : 'ovrigt';
-  let n = 1, start = addMonths(r.last, n, r.day);
-  while (start < today) start = addMonths(r.last, ++n, r.day);
+  const { start } = historyOf(r, today);
+  const terms = [{ start, unit: 'month' as const, every: 1, day: parts(start)[2] < r.day ? r.day : null, amount: r.amount }];
+  if (r.income) return { kind: 'income' as const, name: guessIncome(r.text, rules) === 'lon' ? 'Lön' : tidyName(r.text), category: guessIncome(r.text, rules), method: 'autogiro' as const, autoMark: true, subscription: false, variable: r.varies, terms };
   const card = category === 'streaming';
   return {
-    kind: 'bill' as const, name: guess?.name ?? tidyName(r.text), category, method: card ? 'card' as const : 'manual' as const, autoMark: card, subscription: card, variable: r.varies,
-    terms: [{ start, unit: 'month' as const, every: 1, day: parts(start)[2] < r.day ? r.day : null, amount: r.amount }],
+    kind: 'bill' as const, name: /(^|\s)hyra(\s|$)|hyresavi/i.test(r.text) ? 'Hyra' : guess?.name ?? tidyName(r.text), category, method: card ? 'card' as const : 'manual' as const, autoMark: card, subscription: card, variable: r.varies, terms,
   };
 }

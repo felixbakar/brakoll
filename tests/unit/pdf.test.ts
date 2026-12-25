@@ -58,10 +58,11 @@ test('an invoice finds the bill it belongs to', () => {
 
 const ROWS = JSON.parse(readFileSync(new URL('./fixtures/statement-rows.json', import.meta.url), 'utf8')) as [string, string, number][];
 for (const name of ['newest-first', 'in-and-out', 'card', 'minus-last', 'no-year']) test(`PDF statement: ${name}`, async () => {
-  const { rows } = readStatement(await readPdf(new Uint8Array(readFileSync(new URL(`./fixtures/statement-${name}.pdf`, import.meta.url)))));
+  const { rows, balance } = readStatement(await readPdf(new Uint8Array(readFileSync(new URL(`./fixtures/statement-${name}.pdf`, import.meta.url)))));
   const want = ROWS.filter((r) => name !== 'card' || r[2] < 0);
   assert.deepEqual(rows.map((r) => `${r.date} ${r.amount}`).sort(), want.map((r) => `${r[0]} ${r[2]}`).sort(), 'every row, no more and no less');
   assert.ok(rows.every((r) => want.some((w) => w[0] === r.date && r.text.startsWith(w[1]))), 'with the right names');
+  assert.deepEqual(balance, name === 'card' || name === 'no-year' ? null : { amount: 1845000 + ROWS.reduce((s, r) => s + r[2], 0), date: ROWS[ROWS.length - 1][0] });
 });
 
 test('an invoice is not mistaken for a statement', async () => { for (const n of ['chrome', 'libreoffice', 'wkhtml', 'reportlab', 'latex']) assert.ok(readStatement(await readPdf(file(n))).rows.length < 3, n); });

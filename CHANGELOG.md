@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 2.4.0 – 2026-12-25
+
+- One bank file sets up the app. Salary and benefits are found like bills are, the balance is read from the file, and payments already made become the history of the bills that are added.
+- Everyday spending in the forecast is worked out from the last two months of purchases when nothing is typed in. The page says what it counts with.
+- Purchases that are in the app twice, from before 2.3.0, are found and can be removed together.
+
 ## 2.3.0 – 2026-12-25
 
 - Account statements as PDF. Rows are found by date and amount, and the balance column proves itself by arithmetic, so it works for statements with separate columns for money in and out, for card invoices and for dates without a year.

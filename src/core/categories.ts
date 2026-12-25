@@ -79,7 +79,7 @@ const SHOPS: Record<string, string> = {
   el: 'skellefteå kraft|telge energi|göteborg energi|öresundskraft|jämtkraft|kraftringen|cheap energy|elbolag',
   hem: 'dollarstore|öob|ö&b|bauhaus|hornbach|byggmax|k-rauta|xl-bygg|beijer|mio|chilli|granngården|flügger|flying tiger|lagerhaus|myrorna|erikshjälpen|second hand|röda korset|normal|nordiska galleriet',
   teknik: 'kjell|kjell & company|mediamarkt|power|komplett|dustin|proshop|swappie|temu|ebay|blocket|github|banggood|mouser|digikey',
-  halsa: 'kronans|apotea|doktor24|kry|doktor.se|lyko|kicks|frisör|barber|barbershop|salong|synsam|specsavers|synoptik|actic|gymgrossisten|tandvård|optiker|naprapat|vårdcentralen|region varmland',
+  halsa: 'gymmet|friskis|nordic wellness|kronans|apotea|doktor24|kry|doktor.se|lyko|kicks|frisör|barber|barbershop|salong|synsam|specsavers|synoptik|actic|gymgrossisten|tandvård|optiker|naprapat|vårdcentralen|region varmland',
   husdjur: 'musti|djurmagazinet|zoo.se|djursjukhus|evidensia|anicura|djuraffär',
   klader: 'h&m|h & m|weekday|cubus|gina tricot|ginatricot|jack & jones|stadium|xxl|intersport|team sportia|boozt|nelly|shein|deichmann|skopunkten|din sko|dinsko|new yorker|carlings|sellpy|zara|monki|asos',
   lan: 'santander|ikano|norion|avarda|ecster|wasa kredit|marginalen|bank norwegian|entercard|anyfin|intrum|alektum|inkasso',
@@ -119,6 +119,14 @@ export function guessSender(text: string): Guess | null {
     if (!best || score > best.score) best = { category: k.category, name: COMMON.test(word) ? null : k.name, score };
   }
   return best && { category: best.category, name: best.name };
+}
+
+/** What kind of money came in, from the words the bank uses. */
+export function guessIncome(text: string, rules: { match: string; category: string }[] = []): string {
+  const known = guessCategory(text, rules)?.category;
+  if (known && INCOME_IDS.has(known)) return known;
+  if (/(^|[^a-zåäö])(lön|löner|löneutbetalning|salary)(?=$|[^a-zåäö])/i.test(text)) return 'lon';
+  return /försäkringskassan|(^|\W)csn(\W|$)|centrala studiestöd|pension|a-kassa|arbetslöshetskassa|bidrag|aktivitetsstöd|skatteåterbäring/i.test(text) ? 'bidrag' : 'annan-inkomst';
 }
 
 /** The part of a bank text worth remembering: first words without numbers and dates. */

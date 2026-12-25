@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { occurrences } from '../core/bills.ts';
 import { categoryColor, categoryOf } from '../core/categories.ts';
-import { addDays, addMonthKey, formatDate, isISO, MONTHS_SHORT, monthName } from '../core/dates.ts';
-import { balanceToday, byCategory, forecast, mineOf, monthTotals } from '../core/economy.ts';
-import { formatKr, formatKrRounded } from '../core/money.ts';
+import { addMonthKey, formatDate, isISO, MONTHS_SHORT, monthName } from '../core/dates.ts';
+import { balanceToday, byCategory, forecast, mineOf, monthTotals, usualSpend } from '../core/economy.ts';
+import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
 import { periodOf, periodRange } from '../core/period.ts';
 import { toCsv } from '../core/export-csv.ts';
 import { updateSettings, useApp } from '../data/store.ts';
@@ -32,14 +32,12 @@ export function AnalysisPage() {
 
 function BalanceSheet() {
   const { data, recs, today } = useApp();
-  const a = useAmount(balanceToday(data, recs, today)), d = useAmount(data.settings.dailySpend || null), f = useAmount(data.settings.floor || null);
-  // A month of logged purchases says more about everyday spending than a guess does.
-  const logged = data.txns.filter((t) => !t.deletedAt && t.kind === 'expense' && t.date > addDays(today, -60)).reduce((s, t) => s + mineOf(t), 0);
-  const avg = Math.round(logged / 60 / 1000) * 1000;
+  const a = useAmount(balanceToday(data, recs, today)), d = useAmount(data.settings.dailySpend > 0 ? data.settings.dailySpend : data.settings.dailySpend < 0 ? 0 : null), f = useAmount(data.settings.floor || null);
+  const usual = usualSpend(data, today);
   return (
-    <Sheet title="Vad har du på kontot?" footer={<Button kind="main" full disabled={a.value === null} onClick={() => { closeSheet(); void updateSettings({ balance: { amount: a.value!, date: today, at: Date.now() }, dailySpend: Math.max(0, d.value ?? 0), floor: Math.max(0, f.value ?? 0) }, 'Prognosen är uppdaterad'); }}>Spara</Button>}>
+    <Sheet title="Vad har du på kontot?" footer={<Button kind="main" full disabled={a.value === null} onClick={() => { closeSheet(); void updateSettings({ balance: { amount: a.value!, date: today, at: Date.now() }, dailySpend: d.value === null ? 0 : d.value || -1, floor: Math.max(0, f.value ?? 0) }, 'Prognosen är uppdaterad'); }}>Spara</Button>}>
       <AmountField label="Saldo just nu" value={a.text} onChange={a.setText} big allowNegative hint="Titta i bankappen. Räkningar du bockar av och köp du lägger in räknas av efter det här." />
-      <AmountField label="Vardagsköp per dag" value={d.text} onChange={d.setText} hint={avg > 0 ? <>Mat, kläder och annat. De senaste 60 dagarna har du lagt in {formatKrRounded(avg)} per dag. <button type="button" className="textlink" onClick={() => d.setText(String(avg / 100))}>Använd det</button></> : 'Mat, kläder och annat som inte är räkningar. Lämna tomt om du inte vet.'} />
+      <AmountField label="Vardagsköp per dag" value={d.text} onChange={d.setText} placeholder={usual ? toInput(usual) : undefined} hint={usual ? `Mat, kläder och annat. Lämna tomt, så räknar appen med ${formatKrRounded(usual)}, som är ditt snitt just nu.` : 'Mat, kläder och annat som inte är räkningar.'} />
       <AmountField label="Varna när kontot går under" value={f.text} onChange={f.setText} hint="Lämna tomt om du bara vill ha varning vid minus." />
     </Sheet>
   );
@@ -62,6 +60,7 @@ function ForecastView() {
     {firstMinus ? <p className="note note-bad"><Icon name="warn" size={18} />Kontot går på minus {formatDate(firstMinus.date, today)}.</p> : under ? <p className="note note-bad"><Icon name="warn" size={18} />Kontot går under din gräns på {formatKr(data.settings.floor)}.</p> : null}
     <Segments label="Hur långt fram" value={days} onChange={setDays} options={[['30', '30 dagar'], ['60', '60'], ['90', '90'], ['180', '180']]} />
     <ForecastChart f={f} floor={data.settings.floor} />
+    <p className="aside-line">{f.daily ? <>Räknat med {formatKrRounded(f.daily)} om dagen för vardagsköp. </> : <>Vardagsköp är inte medräknade. </>}<button type="button" className="textlink" onClick={() => openSheet(<BalanceSheet />)}>Ändra</button></p>
     <Afford test={test} onTest={setTest} />
     <Section title="Dag för dag">
       {events.length ? <ul className="ledger">{events.map((p) => <li key={p.date}><span className="ledger-day">{formatDate(p.date, today)}</span><span className="ledger-what">{p.events.map((e, i) => <span key={i}><span>{e.name}</span><b className={cx('num', e.amount > 0 && 'plus')}>{e.amount > 0 ? '+' : ''}{formatKr(e.amount)}</b></span>)}</span><span className={cx('ledger-left num', p.balance < 0 && 'minus')}>{formatKrRounded(p.balance)}</span></li>)}</ul> : <p className="lead">Inga räkningar eller inkomster under perioden.</p>}

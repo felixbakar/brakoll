@@ -70,11 +70,11 @@ type FieldProps = { label: string; hint?: ReactNode; error?: string | null };
 export function TextField({ label, hint, error, value, onChange, placeholder, inputMode, autoComplete = 'off', type = 'text', maxLength = 120 }: FieldProps & { value: string; onChange: (v: string) => void; placeholder?: string; inputMode?: string; autoComplete?: string; type?: string; maxLength?: number }) {
   return <Field label={label} hint={hint} error={error}>{(id, d) => <input id={id} aria-describedby={d} aria-invalid={!!error} type={type} value={value} placeholder={placeholder} inputMode={inputMode} autoComplete={autoComplete} maxLength={maxLength} onChange={(e: { target: HTMLInputElement }) => onChange(e.target.value)} />}</Field>;
 }
-export function AmountField({ label, hint, error, value, onChange, big, allowNegative }: FieldProps & { value: string; onChange: (v: string) => void; big?: boolean; allowNegative?: boolean }) {
+export function AmountField({ label, hint, error, value, onChange, big, allowNegative, placeholder = '0' }: FieldProps & { value: string; onChange: (v: string) => void; big?: boolean; allowNegative?: boolean; placeholder?: string }) {
   return (
     <Field label={label} hint={hint} error={error}>{(id, d) => (
       <div className={cx('amount', big && 'amount-big')}>
-        <input id={id} aria-describedby={d} aria-invalid={!!error} type="text" inputMode={allowNegative ? 'text' : 'decimal'} autoComplete="off" value={value} placeholder="0" maxLength={16} onChange={(e: { target: HTMLInputElement }) => onChange(e.target.value)} />
+        <input id={id} aria-describedby={d} aria-invalid={!!error} type="text" inputMode={allowNegative ? 'text' : 'decimal'} autoComplete="off" value={value} placeholder={placeholder} maxLength={16} onChange={(e: { target: HTMLInputElement }) => onChange(e.target.value)} />
         <span aria-hidden="true">kr</span>
       </div>)}
     </Field>

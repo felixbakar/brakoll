@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyTerm, estimate, lastHandled, nextOpen, occurrences, overdue, toAutoSettle, yearlyCost } from '../../src/core/bills.ts';
 import { bill, data, rec, recMap } from './helpers.ts';
-import { iOwe, balanceToday, billAccount, byCategory, forecast, insights, loanLeft, mineOf, monthTotals, openDebts, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
+import { everydaySpend, iOwe, balanceToday, billAccount, byCategory, forecast, insights, loanLeft, mineOf, monthTotals, openDebts, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
 import { balanceAfter, balanceNow, payoffPlan } from '../../src/core/loans.ts';
 import { toIcs } from '../../src/core/ics.ts';
 import { readRec } from '../../src/core/validate.ts';
@@ -261,4 +261,13 @@ test('a bill paid in parts', () => {
   assert.equal(balanceToday(data({ bills: [b], settings: { balance: { amount: kr(5000), date: '2026-12-15' } } }), done, T), kr(4300), 'a part from before the balance is in it already');
   const bad = readRec({ id: 'b|2026-12-28', billId: 'b', nominal: '2026-12-28', parts: [{ date: 'x', amount: 5 }, { date: '2026-12-10', amount: -5 }, null, { date: '2026-12-10', amount: 500 }] })!;
   assert.deepEqual(bad.parts, [{ date: '2026-12-10', amount: 500, hash: null }]); assert.deepEqual(readRec({ id: 'b|2026-12-28', billId: 'b', nominal: '2026-12-28' })!.parts, []);
+});
+
+test('everyday spending comes from what was logged', () => {
+  const buy = (i: number, date: string, amount: number) => ({ id: 't' + i, createdAt: 0, updatedAt: 0, date, amount, kind: 'expense' as const, category: 'mat', text: '' });
+  const txns = [...Array.from({ length: 12 }, (_, i) => buy(i, `2026-12-${String(2 + i * 2).padStart(2, '0')}`, kr(200))), buy(99, '2026-12-10', kr(9000))];
+  const d = (dailySpend: number, list: unknown[] = txns) => data({ txns: list as never, settings: { balance: { amount: kr(5000), date: T }, dailySpend } });
+  assert.equal(everydaySpend(d(0), T), kr(100), '2 400 kr in 24 days, the television left out');
+  assert.equal(everydaySpend(d(kr(150)), T), kr(150), 'the user knows better'); assert.equal(everydaySpend(d(-1), T), 0, 'left out on purpose'); assert.equal(everydaySpend(d(0, txns.slice(0, 5)), T), 0, 'too little to go on');
+  assert.equal(forecast(d(0), recMap(), T, 10)!.points.at(-1)!.balance, kr(4000));
 });

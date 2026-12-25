@@ -1,8 +1,9 @@
 import { bankDayOnOrAfter } from './bankdays.ts';
+import { findDuplicates } from './duplicates.ts';
 import { findRecurring, type BankRow, type Recurring } from './bankfile.ts';
 import { addDays, addMonthKey, diffDays, type ISO, type MonthKey } from './dates.ts';
 import { cashPart, currentTerm, occurrences, overdue, partsSum, recsOf, yearlyCost, type Occ, type RecMap } from './bills.ts';
-import { categoryOf, guessCategory } from './categories.ts';
+import { categoryOf, guessCategory, guessIncome } from './categories.ts';
 import { shareOf, type Ore } from './money.ts';
 import { periodOf, periodRange } from './period.ts';
 import { timesPerYear } from './recurrence.ts';
@@ -53,7 +54,7 @@ export function summarize(d: Data, recs: RecMap, key: MonthKey, today: ISO): Per
 export const goalSaved = (g: Goal): Ore => sum(g.deposits, (x) => x.amount);
 
 export interface ForecastPoint { date: ISO; balance: Ore; events: { name: string; amount: Ore }[] }
-export interface Forecast { points: ForecastPoint[]; low: ForecastPoint; start: Ore }
+export interface Forecast { points: ForecastPoint[]; low: ForecastPoint; start: Ore; daily: Ore }
 
 /** What the known balance has become today, given what was paid and logged since. */
 export function balanceToday(d: Data, recs: RecMap, today: ISO): Ore | null {
@@ -80,10 +81,22 @@ export function balanceToday(d: Data, recs: RecMap, today: ISO): Ore | null {
   return v;
 }
 
+/**
+ * Everyday spending per day over the last two months. Large purchases are left out, since they
+ * do not come back every day. Needs three weeks and ten purchases to say anything.
+ */
+export function usualSpend(d: Data, today: ISO): Ore {
+  const from = addDays(today, -60), list = d.txns.filter((t) => !t.deletedAt && t.kind === 'expense' && t.date <= today && t.date > from && mineOf(t) < 200_000);
+  if (list.length < 10) return 0;
+  const span = Math.min(60, diffDays(list.reduce((a, t) => (t.date < a ? t.date : a), today), today) + 1);
+  return span < 21 ? 0 : Math.round(sum(list, mineOf) / span / 1000) * 1000;
+}
+export const everydaySpend = (d: Data, today: ISO): Ore => (d.settings.dailySpend < 0 ? 0 : d.settings.dailySpend || usualSpend(d, today));
+
 export function forecast(d: Data, recs: RecMap, today: ISO, days: number, extra: { name: string; amount: Ore; date: ISO }[] = []): Forecast | null {
   const start = balanceToday(d, recs, today);
   if (start === null) return null;
-  const to = addDays(today, days);
+  const to = addDays(today, days), daily = everydaySpend(d, today);
   const events = new Map<ISO, { name: string; amount: Ore }[]>();
   const add = (date: ISO, name: string, amount: Ore) => {
     const at = date < today ? today : date;
@@ -104,11 +117,11 @@ export function forecast(d: Data, recs: RecMap, today: ISO, days: number, extra:
     const date = addDays(today, i);
     const ev = events.get(date) ?? [];
     bal += sum(ev, (e) => e.amount);
-    if (i > 0) bal -= d.settings.dailySpend;
+    if (i > 0) bal -= daily;
     points.push({ date, balance: bal, events: ev });
   }
   const low = points.reduce((a, p) => (p.balance < a.balance ? p : a), points[0]);
-  return { points, low, start };
+  return { points, low, start, daily };
 }
 
 export interface MonthTotal { key: MonthKey; bills: Ore; spent: Ore; income: Ore }
@@ -362,6 +375,8 @@ export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Ins
     const used = sum(d.txns.filter((x) => !x.deletedAt && x.kind === 'expense' && x.category === b.id && x.date >= from && x.date <= to), mineOf);
     if (used > b.amount) out.push({ id: 'budget-' + b.id, tone: 'warn', title: `Budgeten för ${categoryOf(b.id, d.settings.categories).name.toLowerCase()} är slut`, body: `${t.kr(used)} av ${t.kr(b.amount)}.`, go: 'mer/budget' });
   }
+  const twice = findDuplicates(d, recs, today, 100);
+  if (twice.length) out.push({ id: 'twice', tone: 'warn', title: twice.length === 1 ? 'Ett köp finns två gånger' : `${twice.length} köp finns två gånger`, body: `${t.kr(sum(twice, (x) => x.extra.amount))} räknas dubbelt. Tryck för att rätta.`, go: 'mer/utgifter' });
   const p = pace(d, today);
   if (p) {
     const less = p.now < p.before, name = categoryOf(p.category, d.settings.categories).name.toLowerCase();
@@ -377,7 +392,10 @@ const HABITS = new Set(['mat', 'noje', 'halsa', 'klader', 'hem', 'teknik']);
 /** Payments that come back every month, in a bank file and among earlier purchases, without a bill of their own. */
 export function findUnlisted(d: Data, today: ISO, rows: BankRow[] = []): Recurring[] {
   const inFile = new Set(rows.map((r) => r.hash));
-  const saved = d.txns.filter((t) => !t.deletedAt && t.kind === 'expense' && t.text && !(t.hash && inFile.has(t.hash))).map((t) => ({ date: t.date, amount: -t.amount, text: t.text }));
+  const saved = d.txns.filter((t) => !t.deletedAt && t.text && !(t.hash && inFile.has(t.hash))).map((t) => ({ date: t.date, amount: t.kind === 'expense' ? -t.amount : t.amount, text: t.text, hash: t.hash, txn: t.id }));
+  // One salary is enough: a new employer or another wording must not suggest a second one.
+  const paid = d.bills.some((b) => !b.deletedAt && !b.paused && b.kind === 'income' && b.category === 'lon');
   return findRecurring([...rows, ...saved], d.bills.filter((b) => !b.deletedAt).map((b) => b.name), today)
-    .filter((r) => !(r.varies && HABITS.has(guessCategory(r.text, d.settings.rules)?.category ?? '')));
+    .filter((r) => !(r.income && paid && guessIncome(r.text) === 'lon'))
+    .filter((r) => r.income || !(r.varies && HABITS.has(guessCategory(r.text, d.settings.rules)?.category ?? '')));
 }
