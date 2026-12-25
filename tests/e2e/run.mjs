@@ -36,7 +36,7 @@ for (const [name, fn, opts = {}] of tests) {
   const watch = (page) => {
     page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error' && !(opts.expect ?? []).some((x) => m.text().includes(x))) errors.push(`console: ${m.text()}`); });
-    page.on('request', (r) => { if (!r.url().startsWith(site.url) && !/^(blob|data):/.test(r.url())) errors.push(`request outside the app: ${r.url()}`); });
+    page.on('request', (r) => { if (!r.url().replace('//localhost:', '//127.0.0.1:').startsWith(site.url) && !/^(blob|data):/.test(r.url())) errors.push(`request outside the app: ${r.url()}`); });
   };
   context.on('page', watch);
   const page = await context.newPage();

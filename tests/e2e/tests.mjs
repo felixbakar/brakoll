@@ -751,6 +751,22 @@ export const tests = [
     await page.waitForSelector('.page');
   }],
 
+  ['the owner can unlock with a face or a finger, and nobody else', async ({ page, context, url }) => {
+    const cdp = await context.newCDPSession(page); await cdp.send('WebAuthn.enable');
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    const lock = page.locator('.lock'), pin = async (root) => { for (const d of '1357') await root.getByRole('button', { name: d, exact: true }).click(); await page.waitForTimeout(500); };
+    await page.goto(url.replace('127.0.0.1', 'localhost')); await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' }); await go(page, 'mer/installningar');
+    assert.equal(await page.getByLabel(/ansikte eller finger/).count(), 0); await page.getByLabel(/Fråga efter kod/).click(); await pin(sheet(page)); await pin(sheet(page)); await page.waitForSelector('dialog', { state: 'detached' });
+    await page.getByLabel(/ansikte eller finger/).click(); await has(page.locator('.toast'), 'Koden fungerar också'); await saved(page);
+    // Somebody else holds the phone: the check fails and only the code is left.
+    await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false }); await page.reload(); await has(lock, 'Skriv din kod'); await lock.getByRole('button', { name: /ansikte eller finger/ }).click(); await page.waitForTimeout(700);
+    await has(lock, 'Skriv din kod'); assert.equal(await page.getByText('Hyra').count(), 0); await pin(lock); await page.waitForSelector('.page');
+    await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: true }); await page.reload(); await page.waitForSelector('.page', { timeout: 5000 });
+    // The key is gone from the phone: the code still works.
+    await cdp.send('WebAuthn.clearCredentials', { authenticatorId }); await page.reload(); await has(lock, 'Skriv din kod'); await page.waitForTimeout(400); await pin(lock); await page.waitForSelector('.page');
+    await go(page, 'mer/installningar'); await page.getByLabel(/ansikte eller finger/).click(); await has(page.locator('.toast'), 'Nu gäller bara koden');
+  }, { only: 'chromium' }],
+
   ['reloading any page works and unknown addresses lead home', async ({ page, url }) => {
     await demo(page, url);
     for (const r of ['rakningar', 'rakning/hyra', 'analys', 'mer/budget', 'mer/installningar']) { await go(page, r); await saved(page); await page.reload(); await page.locator('main h1').first().waitFor({ timeout: 5000 }); }

@@ -147,7 +147,8 @@ export interface Settings extends Entity {
   rules: { match: string; category: string }[];
   remindDays: number;
   lastBackup: number | null;
-  lock: { salt: string; hash: string; length: number } | null;
+  /** `face` is the id of a key in the phone, for unlocking with a face or a finger. */
+  lock: { salt: string; hash: string; length: number; face?: string | null } | null;
   lockAfterMin: number;
   badge: boolean;
   partner: string;

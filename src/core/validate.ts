@@ -94,7 +94,7 @@ export function readSettings(v: unknown): Settings {
     categories: (Array.isArray(r.categories) ? r.categories : []).map(obj).filter((c): c is Raw => !!c && idOk(c.id)).map((c) => ({ id: c.id as string, name: str(c.name, 'Kategori'), icon: str(c.icon, 'dots') })),
     rules: (Array.isArray(r.rules) ? r.rules : []).map(obj).filter((c): c is Raw => !!c && idOk(c.match)).map((c) => ({ match: c.match as string, category: str(c.category, 'ovrigt') })).slice(-500),
     remindDays: int(r.remindDays, 1, 0, 14), lastBackup: typeof r.lastBackup === 'number' ? r.lastBackup : null,
-    lock: lock && idOk(lock.salt) && idOk(lock.hash) ? { salt: lock.salt, hash: lock.hash, length: int(lock.length, 4, 4, 8) } : null,
+    lock: lock && idOk(lock.salt) && idOk(lock.hash) ? { salt: lock.salt, hash: lock.hash, length: int(lock.length, 4, 4, 8), face: typeof lock.face === 'string' && /^[A-Za-z0-9+/=]{8,2000}$/.test(lock.face) ? lock.face : null } : null,
     lockAfterMin: int(r.lockAfterMin, 2, 0, 60), badge: bool(r.badge), partner: str(r.partner), swish: swishNumber(str(r.swish)) ?? '',
     phones: Object.fromEntries(Object.entries(obj(r.phones) ?? {}).flatMap(([k, n]) => { const ok = typeof n === 'string' ? swishNumber(n) : null; return ok ? [[k, ok]] : []; })),
     inCalendar: Object.fromEntries(Object.entries(obj(r.inCalendar) ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string')),

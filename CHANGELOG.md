@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 2.12.0 – 2026-12-25
+
+- Unlock with a face or a finger instead of typing the code, on phones that can. The phone does the checking and keeps the key; the app only hears yes or no. The code always works too.
+
 ## 2.11.1 – 2026-12-25
 
 - Fixed: on phones the keyboard covered the bottom of a sheet, with the save button and sometimes the field being typed in. Sheets now keep to the part of the screen that can be seen.

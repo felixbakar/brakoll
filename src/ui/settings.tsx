@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { currentTerm, yearlyCost } from '../core/bills.ts';
 import { categoryColor, categoryOf } from '../core/categories.ts';
 import { periodRange, periodOf } from '../core/period.ts';
@@ -13,8 +13,23 @@ import { closeSheet, go, openSheet } from './shell.ts';
 import { formatSwish } from '../core/swish.ts';
 import { NumberSheet } from './swish.tsx';
 import { CATEGORY_ICONS, Icon } from './icons.tsx';
+import { addFace, hasFace } from './face.ts';
 import { SetPinSheet } from './lock.tsx';
 import { activate, checkForUpdate, useUpdate } from './pwa.ts';
+
+/** Only shown on phones that can do it. The code always works too. */
+function FaceToggle() {
+  const lock = useApp().data.settings.lock!, [can, setCan] = useState(false);
+  useEffect(() => { void hasFace().then(setCan); }, []);
+  if (!can && !lock.face) return null;
+  const turn = async (on: boolean) => {
+    if (!on) { void updateSettings({ lock: { ...lock, face: null } }, 'Nu gäller bara koden'); return; }
+    const face = await addFace();
+    if (face) void updateSettings({ lock: { ...lock, face } }, 'Klart! Koden fungerar också');
+    else toast('Det gick inte. Koden gäller som förut.', { tone: 'bad' });
+  };
+  return <Toggle label="Lås upp med ansikte eller finger" hint={lock.face ? 'Koden fungerar också.' : 'Telefonen sparar en nyckel som heter Bra koll bland dina lösenord.'} value={!!lock.face} onChange={(on) => void turn(on)} />;
+}
 
 export function SettingsPage() {
   const { data, today, demo } = useApp();
@@ -35,6 +50,7 @@ export function SettingsPage() {
       <Section title="Kodlås">
         {demo ? <p className="lead">Går inte att slå på i exemplet.</p> : <>
           <Toggle label="Fråga efter kod" hint="Hindrar den som lånar telefonen från att öppna appen. Datan krypteras inte av koden." value={!!s.lock} onChange={(on) => (on ? openSheet(<SetPinSheet />) : openSheet(<Confirm title="Stänga av kodlåset?" text="Vem som helst som har telefonen upplåst kan då öppna appen." yes="Stäng av" onYes={() => void updateSettings({ lock: null }, 'Kodlåset är av')} />))} />
+          {s.lock && <FaceToggle />}
           {s.lock && <SelectField label="Lås efter" value={String(s.lockAfterMin)} onChange={(v) => void updateSettings({ lockAfterMin: Number(v) })} options={[['0', 'Direkt'], ['2', '2 minuter'], ['10', '10 minuter'], ['60', 'En timme']]} />}</>}
       </Section>
       <Section title="Egna kategorier">

@@ -521,6 +521,7 @@ body:has(.sticky) .sticky { bottom: calc(var(--safe-b) + 10px); }
 .pad-error { min-height: 24px; color: var(--red); margin: 4px 0 8px; }
 .pad-keys { display: grid; grid-template-columns: repeat(3, 78px); gap: 14px; }
 .pad-keys button { height: 78px; border-radius: 50%; background: var(--card-2); font: 700 27px var(--display); display: grid; place-items: center; }
+.pad-keys .pad-face { color: var(--link); }
 .pad-keys button:active { background: var(--accent-soft); }
 .old { max-width: 480px; margin: 20vh auto 0; padding: 24px; font-size: 18px; text-align: center; }
 pre { white-space: pre-wrap; font-size: 12px; }
