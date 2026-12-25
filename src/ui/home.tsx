@@ -165,7 +165,7 @@ function Welcome() {
         <p className="hero-sub">Sedan ser du varje månad vad som är betalt, vad som är kvar och när det ska betalas.</p>
         <div className="welcome-actions">
           <Button kind="main" full icon="list" onClick={() => go('kom-igang')}>Välj dina räkningar i en lista</Button>
-          <Button full icon="qr" onClick={() => openSheet(<ScanSheet />)}>Skanna QR-koden på fakturan</Button>
+          <Button full icon="qr" onClick={() => openSheet(<ScanSheet />)}>Skanna faktura eller välj PDF</Button>
           <Button full icon="upload" onClick={() => openSheet(<ImportSheet />)}>Läs in från banken</Button>
         </div>
       </section>

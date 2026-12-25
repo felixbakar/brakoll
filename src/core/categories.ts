@@ -103,6 +103,24 @@ export function guessCategory(text: string, rules: { match: string; category: st
   return null;
 }
 
+/** Ordinary words among the known names. In a whole invoice they say what it is about, never who sent it. */
+const COMMON = /^(hyra|hyresavi|bostad|bostadsrätt|el|elräkning|elnät|elhandel|fjärrvärme|mobil|mobilabonnemang|internet|bredband|.*försäkring|.*lån|avbetalning|gym|veterinär|tandläkare|busskort|parkering|matkasse|kattmat|apotek|restaurang|pizzeria|café|klarna|max|if)$/;
+
+/**
+ * Who sent a whole invoice. The sender is named more than once and near the top, while other
+ * names only pass by in the small print.
+ */
+export function guessSender(text: string): Guess | null {
+  let best: (Guess & { score: number }) | null = null;
+  for (const [i, k] of compiled.entries()) {
+    const hits = [...text.matchAll(new RegExp(k.re.source, 'gi'))];
+    if (!hits.length) continue;
+    const word = KNOWN[i][0], score = (COMMON.test(word) ? 0 : 10) + Math.min(4, hits.length) + (hits[0].index < 200 ? 4 : hits[0].index < 500 ? 2 : 0) + word.length / 20;
+    if (!best || score > best.score) best = { category: k.category, name: COMMON.test(word) ? null : k.name, score };
+  }
+  return best && { category: best.category, name: best.name };
+}
+
 /** The part of a bank text worth remembering: first words without numbers and dates. */
 export function ruleKey(text: string): string {
   return text.toLowerCase().replace(/(kortköp|köp|swish|autogiro|betalning|bg|pg|överföring)\b/g, ' ')

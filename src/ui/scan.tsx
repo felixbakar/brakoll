@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseBill } from '../core/parse-bill.ts';
+import { invoiceText, PdfError, readPdf } from '../core/pdf.ts';
 import { readQr, toGray } from '../core/qr.ts';
 import { getState } from '../data/store.ts';
-import { BillForm, PasteSheet } from './bill-form.tsx';
+import { PasteSheet } from './bill-form.tsx';
+import { openInvoice } from './invoice.tsx';
 import { Button, pickFile, Sheet } from './parts.tsx';
 import { closeSheet, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
@@ -21,6 +23,16 @@ function look(src: Source, size: number, crop: boolean): string | null {
   return readQr(toGray(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height));
 }
 
+/** The QR code in a picture. It can fill the picture or sit in a corner of it, so several sizes are tried. */
+function codeIn(f: Blob): Promise<string | null> {
+  const url = URL.createObjectURL(f), img = new Image();
+  return new Promise<string | null>((done, fail) => {
+    img.onload = () => done([1400, 900, 2200, 600].reduce<string | null>((t, s) => t ?? look(img, s, false), null));
+    img.onerror = () => fail(new Error('unreadable picture'));
+    img.src = url;
+  }).finally(() => URL.revokeObjectURL(url));
+}
+
 /** Points the camera at the QR code that most Swedish invoices carry. */
 export function ScanSheet() {
   const video = useRef<HTMLVideoElement | null>(null);
@@ -34,7 +46,7 @@ export function ScanSheet() {
     done.current = true;
     navigator.vibrate?.(40);
     closeSheet();
-    openSheet(<BillForm draft={p} />);
+    openInvoice(p);
     return true;
   };
 
@@ -61,24 +73,35 @@ export function ScanSheet() {
     return () => { live = false; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };
   }, []);
 
-  const fromPhoto = (f: File) => {
-    const url = URL.createObjectURL(f), img = new Image();
-    img.onload = () => {
-      // A code can fill the picture or sit in a corner of it, so look at several sizes.
-      const text = [1400, 900, 2200, 600].reduce<string | null>((t, s) => t ?? look(img, s, false), null);
-      URL.revokeObjectURL(url);
+  const fromPhoto = async (f: Blob) => {
+    try {
+      const text = await codeIn(f);
       if (!text) setMessage('Hittade ingen QR-kod i bilden. Ta ett foto närmare koden, eller klistra in texten i stället.'); else found(text);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); setMessage('Bilden gick inte att läsa.'); };
-    img.src = url;
+    } catch { setMessage('Bilden gick inte att läsa.'); }
+  };
+
+  const fromPdf = async (f: File) => {
+    setMessage('Läser fakturan …');
+    try {
+      const p = parseBill(invoiceText(await readPdf(new Uint8Array(await f.arrayBuffer()))), getState().today);
+      if (p.amount === null && !p.ocr && !p.giro) { setMessage('Hittade inget att betala i filen. Är det rätt PDF?'); return; }
+      done.current = true;
+      closeSheet();
+      openInvoice(p, f);
+    } catch (e) {
+      const code = e instanceof PdfError ? e.code : '';
+      if (e instanceof PdfError) for (const x of e.images) { const text = await codeIn(new Blob([x as BlobPart], { type: 'image/jpeg' })).catch(() => null); if (text && found(text)) return; }
+      setMessage(code === 'locked' ? 'Filen är låst med lösenord. Öppna den, ta en skärmdump av QR-koden och välj bilden här.'
+        : code === 'no-text' ? 'Fakturan är en inskannad bild utan text. Kopiera texten från den och välj Klistra in.' : 'Filen gick inte att läsa. Prova att ladda ner den igen.');
+    }
   };
 
   return (
-    <Sheet title="Skanna en faktura" footer={<><Button icon="camera" onClick={() => pickFile('image/*', fromPhoto)}>Välj bild</Button><Button icon="paste" onClick={() => { closeSheet(); openSheet(<PasteSheet />); }}>Klistra in</Button></>}>
+    <Sheet title="Skanna en faktura" footer={<><Button icon="camera" onClick={() => pickFile('image/*,application/pdf,.pdf', (f) => void (f.type === 'application/pdf' || /\.pdf$/i.test(f.name) ? fromPdf(f) : fromPhoto(f)))}>Bild eller PDF</Button><Button icon="paste" onClick={() => { closeSheet(); openSheet(<PasteSheet />); }}>Klistra in</Button></>}>
       {(state === 'starting' || state === 'on') && <div className="scan"><video ref={video} muted playsInline autoPlay aria-label="Kamerabild" /></div>}
       {state === 'denied' && <p className="note note-bad"><Icon name="camera" size={18} />Appen får inte använda kameran. Tillåt det i telefonens inställningar, eller välj en bild i stället.</p>}
       {state === 'none' && <p className="note"><Icon name="camera" size={18} />Ingen kamera hittades. Välj en bild av fakturan i stället.</p>}
-      <p className="sheet-text" role="status">{message || 'Håll kameran över QR-koden på fakturan. Den sitter ofta nära betalningsuppgifterna.'}</p>
+      <p className="sheet-text" role="status">{message || 'Håll kameran över QR-koden på fakturan. Fick du den i mejlen? Spara PDF:en i Filer och välj den här.'}</p>
     </Sheet>
   );
 }

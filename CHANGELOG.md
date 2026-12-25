@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 2.2.0 – 2026-12-25
+
+- PDF invoices: choose the file from the mail and the form is filled in with sender, amount, due date, account number and OCR. The PDF is kept with the bill. Files protected against editing work too, and scanned ones are read through their QR code. Everything happens in the phone, with a reader of our own and no libraries.
+- An invoice that belongs to a bill already in the app is put there instead of becoming a second bill. This goes for QR codes, pasted text and PDF files. The app always asks first.
+- The sender of a pasted invoice is found by how often and how early the name appears, so a word in the small print no longer wins.
+
 ## 2.1.0 – 2026-12-25
 
 - Payments that come back every month in the bank file become bills with one tap, all at once if you like. The app also looks among earlier purchases and shows forgotten subscriptions on the page Abonnemang.

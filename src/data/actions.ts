@@ -1,5 +1,7 @@
 import { applyTerm, lastHandled, occId, sameTerm, toAutoSettle, type Occ } from '../core/bills.ts';
-import type { ISO } from '../core/dates.ts';
+import { addDays, type ISO } from '../core/dates.ts';
+import type { ParsedBill } from '../core/parse-bill.ts';
+import { termDates } from '../core/recurrence.ts';
 import type { Ore } from '../core/money.ts';
 import { ruleKey } from '../core/categories.ts';
 import type { Debt } from '../core/economy.ts';
@@ -49,12 +51,25 @@ export function autoSettle() {
   if (bills.length) toast(bills.length === 1 ? `${bills[0].bill.name} drogs och är markerad som betald` : `${bills.length} autogiron drogs och är markerade som betalda`);
 }
 
-export function saveBill(draft: Omit<Bill, keyof Entity | 'terms'>, term: Term, existing: Bill | null) {
-  if (!existing) return commit([{ table: 'bills', value: fresh({ ...draft, terms: [term] }) as Bill }], `${draft.name} tillagd`);
+export async function saveBill(draft: Omit<Bill, keyof Entity | 'terms'>, term: Term, existing: Bill | null, file?: File) {
+  if (!existing) {
+    const bill = fresh({ ...draft, terms: [term] }) as Bill, changes: Change[] = [{ table: 'bills', value: bill }];
+    const id = file ? await storePhoto(file) : null, nominal = termDates(term, term.start, addDays(term.start, 40))[0];
+    if (id && nominal) changes.push({ table: 'recs', value: fresh({ billId: bill.id, nominal, files: [id] }, occId(bill.id, nominal)) as Rec });
+    return commit(changes, `${draft.name} tillagd`);
+  }
   const handled = lastHandled(existing, getState().recs);
   const last = existing.terms[existing.terms.length - 1];
   const terms = sameTerm(last, term) ? existing.terms : applyTerm(existing, term, handled);
   return commit([{ table: 'bills', value: { ...existing, ...draft, terms } }], `${draft.name} sparad`);
+}
+/** Puts what an invoice says on a due date that is already there: amount, day, OCR and the file itself. */
+export async function fillFromInvoice(o: Occ, p: ParsedBill, file?: File) {
+  const id = file ? await storePhoto(file) : null, old = getState().recs.get(o.id);
+  const bill = { ...o.bill, ocr: p.ocr || o.bill.ocr, giro: o.bill.giro || p.giro };
+  const changes: Change[] = [recChange(o, { ...(p.amount !== null ? { amount: p.amount, approx: false } : {}), ...(p.due ? { due: p.due } : {}), ...(id ? { files: [...(old?.files ?? []), id] } : {}) })];
+  if (bill.ocr !== o.bill.ocr || bill.giro !== o.bill.giro) changes.push({ table: 'bills', value: bill });
+  return commit(changes, `${o.bill.name} är ifylld`);
 }
 export function patchBill(b: Bill, patch: Partial<Bill>, label: string) {
   return commit([{ table: 'bills', value: { ...b, ...patch } }], label);

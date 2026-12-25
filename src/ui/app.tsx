@@ -46,7 +46,7 @@ function AddSheet() {
     <Sheet title="Lägg till" className="sheet-small">
       <div className="links">
         <LinkRow icon="slip" color="#3ddc97" title="Räkning" text="Hyra, el, abonnemang" onClick={pick(<BillForm />)} />
-        <LinkRow icon="qr" color="#6ea8ff" title="Skanna en faktura" text="QR-koden fyller i allt åt dig" onClick={pick(<ScanSheet />)} />
+        <LinkRow icon="qr" color="#6ea8ff" title="Skanna en faktura" text="QR-kod, bild eller PDF från mejlen" onClick={pick(<ScanSheet />)} />
         <LinkRow icon="paste" color="#4fd1e8" title="Klistra in en faktura" text="Appen hittar belopp, datum och OCR" onClick={pick(<PasteSheet />)} />
         <LinkRow icon="list" color="#ff7eb6" title="Flera räkningar på en gång" text="Välj i en lista" onClick={() => { closeSheet(); go('kom-igang'); }} />
         <LinkRow icon="wallet" color="#ffbe3d" title="Utgift" text="Något du har köpt" onClick={pick(<TxnForm />)} />

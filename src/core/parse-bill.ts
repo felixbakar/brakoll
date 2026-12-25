@@ -1,7 +1,7 @@
 import { addMonths, isISO, make, daysInMonth, nextWithDay, parts, type ISO } from './dates.ts';
 import { parseAmount, type Ore } from './money.ts';
 import { luhnValid, readGiro } from './ocr.ts';
-import { guessCategory } from './categories.ts';
+import { guessCategory, guessSender } from './categories.ts';
 import type { Unit } from './types.ts';
 
 export interface ParsedBill {
@@ -222,8 +222,11 @@ export function parseBill(raw: string, today: ISO): ParsedBill {
   const rule = parseRule(text);
   if (rule) { result.unit = rule.unit; result.every = rule.every; }
 
-  const guess = guessCategory(text, [], false);
+  // The name printed at "Betalningsmottagare" beats every guess. A long text is a whole invoice, not a note.
+  const payee = /^betalnings?mottagare: (.{3,48})$/im.exec(text)?.[1].trim() ?? '';
+  const guess = (payee && guessCategory(payee, [], false)) || (text.length > 300 ? guessSender(text) : guessCategory(text, [], false));
   if (guess) { result.category = guess.category; if (guess.name) result.name = guess.name; }
+  if (payee && !guess?.name) result.name = payee;
   if (!result.name || !text.trim().includes('\n')) {
     // A short note names the bill itself: whatever is left when the rest is removed.
     const rest = blankOut(text, blocks).split('\n')

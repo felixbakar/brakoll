@@ -124,18 +124,45 @@ export const tests = [
 
   ['a photo of an invoice QR code fills in everything', async ({ page, url }) => {
     await page.goto(url);
-    await page.getByRole('button', { name: /Skanna QR-koden/ }).click();
+    await page.getByRole('button', { name: /Skanna faktura/ }).click();
     const c = page.waitForEvent('filechooser');
-    await sheet(page).getByRole('button', { name: 'Välj bild' }).click();
+    await sheet(page).getByRole('button', { name: 'Bild eller PDF' }).click();
     await (await c).setFiles(new URL('./receipt.jpg', import.meta.url).pathname);
     await has(sheet(page), 'Hittade ingen QR-kod');
     const d = page.waitForEvent('filechooser');
-    await sheet(page).getByRole('button', { name: 'Välj bild' }).click();
+    await sheet(page).getByRole('button', { name: 'Bild eller PDF' }).click();
     await (await d).setFiles(new URL('./invoice-qr.jpg', import.meta.url).pathname);
     await has(sheet(page), 'Ny räkning');
     assert.equal(await sheet(page).getByLabel('Namn').inputValue(), 'Karlstads Energi AB');
     assert.equal(await sheet(page).getByLabel('Belopp', { exact: true }).inputValue(), '749,50');
     assert.equal(await sheet(page).getByLabel('OCR eller referens').inputValue(), '1234567897');
+  }],
+
+  ['a PDF invoice fills in the form, and next time the bill', async ({ page, url }) => {
+    await page.goto(url);
+    const pick = async (path) => {
+      await add(page, 'Skanna en faktura');
+      const c = page.waitForEvent('filechooser'); await sheet(page).getByRole('button', { name: 'Bild eller PDF' }).click();
+      await (await c).setFiles(new URL(path, import.meta.url).pathname);
+    };
+    await pick('../unit/fixtures/invoice-chrome.pdf'); await has(sheet(page), 'Ny räkning');
+    assert.equal(await sheet(page).getByLabel('Namn').inputValue(), 'Karlstads Energi'); assert.equal(await sheet(page).getByLabel('Belopp', { exact: true }).inputValue(), '749,50');
+    assert.equal(await sheet(page).getByLabel(/förfallodag/).inputValue(), '2026-12-28');
+    await sheet(page).getByLabel('Upprepas').selectOption('month:1');
+    await sheet(page).getByRole('button', { name: 'Lägg till räkning' }).click(); await page.waitForSelector('dialog', { state: 'detached' });
+    await row(page, 'Karlstads Energi').locator('.occ-main').click(); await sheet(page).locator('.photos .pdf').waitFor(); await page.keyboard.press('Escape');
+    await pick('../unit/fixtures/invoice-aes256.pdf'); await has(sheet(page), 'Hör den till Karlstads Energi?');
+    await sheet(page).getByRole('button', { name: 'Ja, fyll i' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
+    assert.equal(await page.locator('main .occ', { hasText: 'Karlstads Energi' }).count(), 1);
+    await row(page, 'Karlstads Energi').locator('.occ-main').click(); await sheet(page).locator('.photos .pdf').nth(1).waitFor(); await page.keyboard.press('Escape');
+    await pick('../unit/fixtures/invoice-locked.pdf'); await has(sheet(page), 'Filen är låst med lösenord');
+  }],
+
+  ['a scanned PDF is read through its QR code', async ({ page, url }) => {
+    await page.goto(url); await add(page, 'Skanna en faktura');
+    const c = page.waitForEvent('filechooser'); await sheet(page).getByRole('button', { name: 'Bild eller PDF' }).click();
+    await (await c).setFiles(new URL('./invoice-scanned.pdf', import.meta.url).pathname);
+    await has(sheet(page), 'Ny räkning'); assert.equal(await sheet(page).getByLabel('Belopp', { exact: true }).inputValue(), '749,50');
   }],
 
   ['the payment round takes the bills one by one', async ({ page, url }) => {

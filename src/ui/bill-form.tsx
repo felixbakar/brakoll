@@ -13,10 +13,11 @@ import { useApp } from '../data/store.ts';
 import { closeSheet, go, openSheet } from './shell.ts';
 import { AmountField, AreaField, Button, DateField, SelectField, Sheet, TextField, Toggle, useAmount } from './parts.tsx';
 import { Icon } from './icons.tsx';
+import { openInvoice } from './invoice.tsx';
 
 const RULES: [string, string][] = [['month:1', 'Varje månad'], ['month:2', 'Varannan månad'], ['month:3', 'Varje kvartal'], ['month:6', 'Varje halvår'], ['month:12', 'Varje år'], ['week:1', 'Varje vecka'], ['week:2', 'Varannan vecka'], ['week:4', 'Var fjärde vecka'], ['once:1', 'Bara en gång']];
 
-export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: 'bill' | 'income'; draft?: Partial<ParsedBill> }) {
+export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; kind?: 'bill' | 'income'; draft?: Partial<ParsedBill>; file?: File }) {
   const { data, recs, today } = useApp();
   const income = (bill?.kind ?? kind) === 'income';
   const term = bill ? bill.terms[bill.terms.length - 1] : null;
@@ -92,7 +93,7 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
       autoMark: income || isAutomatic({ kind: 'bill', method }) || method === 'efaktura' ? autoMark : false, variable, giro: giroInfo && giroInfo.kind !== 'other' ? giroInfo.formatted : giro.trim(), ocr: ocr.trim(),
       share: shared ? Math.round(Number(share)) : 100, shareWith: shared ? shareWith.trim() : '', payer: shared ? payer : 'me', subscription, bindingUntil: isISO(binding) ? binding : null, noticeMonths: notice && Number(notice) >= 0 ? Math.round(Number(notice)) : null,
       end: isISO(end) ? end : null, note: note.trim(), paused: bill?.paused ?? false,
-    }, next, bill ?? null);
+    }, next, bill ?? null, file);
   };
 
   const cats = allCategories(data.settings.categories).filter((c) => INCOME_IDS.has(c.id) === income);
@@ -137,7 +138,7 @@ export function PasteSheet() {
   const next = () => {
     closeSheet();
     if (code) { go('ta-emot/' + code); return; }
-    openSheet(<BillForm draft={{ ...p!, due: p!.due ?? addDays(today, 0), unit: p!.unit }} />);
+    openInvoice({ ...p!, due: p!.due ?? addDays(today, 0) });
   };
   const fromClipboard = async () => { try { setText(await navigator.clipboard.readText()); } catch { /* the user said no; the field is still there */ } };
   return (

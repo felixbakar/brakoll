@@ -9,3 +9,5 @@ brakoll-*.json
 *.csv
 *.xlsx
 *.ics
+*.pdf
+!tests/**/invoice-*.pdf
