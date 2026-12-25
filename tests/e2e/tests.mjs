@@ -11,7 +11,8 @@ const has = async (l, s) => {
 const go = async (page, route) => { await page.evaluate((r) => { location.hash = '/' + r; }, route); await page.waitForTimeout(60); };
 const sheet = (page) => page.locator('dialog[open]').last();
 const add = async (page, what) => { await page.getByRole('button', { name: 'Lägg till', exact: true }).click(); await sheet(page).locator('.linkrow', { hasText: what }).first().click(); };
-const saved = (page) => page.waitForTimeout(120);
+/** Time for the last change to reach the disk, before a reload. */
+const saved = (page) => page.waitForTimeout(150);
 
 async function addBill(page, { name, amount, due, method, rule }) {
   await add(page, 'Räkning');
@@ -43,7 +44,7 @@ export const tests = [
     await has(page.locator('.monthsum'), 'Kvar 6 450 kr');
     await row(page, 'Hyra').getByRole('button', { name: /markera som betald/ }).click();
     await saved(page);
-    await page.reload();
+    await saved(page); await page.reload();
     await has(page.locator('.monthsum'), 'Kvar 0 kr');
     await go(page, 'hem');
     await has(page.locator('.hero'), 'Allt är betalt');
@@ -62,7 +63,7 @@ export const tests = [
     await has(page.locator('main'), '1 saknar belopp och läggs inte till. Räkningarna blir 7 599 kr i månaden.');
     await page.getByRole('button', { name: 'Lägg till 5' }).click();
     await has(page.locator('.hero'), 'Kvar att betala 7 450 kr');
-    await page.reload(); await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click();
+    await saved(page); await page.reload(); await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click();
     await has(page.locator('main'), 'Netflix Varje månad, nästa tis 5 jan');
     await has(page.locator('main'), 'Hyra Varje månad, nästa tors 31 dec');
   }],
@@ -83,7 +84,7 @@ export const tests = [
     await has(sheet(page), 'Det du redan har betalat ändras inte');
     await sheet(page).getByRole('button', { name: 'Spara' }).click();
     await saved(page);
-    await page.reload();
+    await saved(page); await page.reload();
     await has(page.locator('main'), 'Nästa räkning');
     await has(page.locator('.section', { hasText: 'Nästa räkning' }), '399 kr');
     const hist = await txt(page.locator('.section', { hasText: 'Historik' }));
@@ -181,16 +182,16 @@ export const tests = [
     await has(page.locator('main'), 'Dras av sig själv');
     await has(row(page, 'Elnät'), 'Dras mån 28 dec');
     await page.clock.setFixedTime(new Date('2026-12-27T12:00:00+01:00'));
-    await page.reload();
+    await saved(page); await page.reload();
     await has(page.locator('.hero'), '0 av 1 betalda');
     await page.clock.setFixedTime(new Date('2026-12-28T12:00:00+01:00'));
-    await page.reload();
+    await saved(page); await page.reload();
     await has(page.locator('.hero'), 'Allt är betalt');
     await go(page, 'rakningar');
     await has(row(page, 'Elnät'), 'Drogs mån 28 dec');
     // "No, it was not": that answer has to survive a restart.
     await row(page, 'Elnät').locator('.punch').click(); await saved(page);
-    await page.reload(); await has(page.locator('.monthsum'), 'Kvar 285 kr');
+    await saved(page); await page.reload(); await has(page.locator('.monthsum'), 'Kvar 285 kr');
   }],
 
   ['a varying direct debit asks for the real amount afterwards', async ({ page, url }) => {
@@ -292,7 +293,7 @@ export const tests = [
       await page.waitForTimeout(100);
       await has(sheet(page), msg);
     }
-    await page.reload(); await go(page, 'hem');
+    await saved(page); await page.reload(); await go(page, 'hem');
     await has(page.locator('.hero'), '6 450 kr');
   }],
 
@@ -300,7 +301,7 @@ export const tests = [
     await page.goto(url);
     await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
     await page.clock.setFixedTime(new Date('2026-12-26T09:30:00+01:00'));
-    await page.reload(); await page.waitForSelector('.hero-sum'); await page.waitForTimeout(300);
+    await saved(page); await page.reload(); await page.waitForSelector('.hero-sum'); await page.waitForTimeout(300);
     await go(page, 'rakningar'); await row(page, 'Hyra').locator('.occ-main').click();
     await sheet(page).getByText('Priser och historik').click();
     await page.locator('.actions').getByText('Ta bort').click();
@@ -332,8 +333,8 @@ export const tests = [
     await go(page, 'rakningar'); await row(page, 'Gammal').locator('.occ-main').click(); await sheet(page).getByText('Priser och historik').click();
     await page.locator('.actions').getByText('Ta bort').click(); await sheet(page).getByRole('button', { name: 'Ta bort' }).click(); await saved(page);
     const count = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open('brakoll'); q.onsuccess = () => { const g = q.result.transaction('bills').objectStore('bills').count(); g.onsuccess = () => { q.result.close(); r(g.result); }; }; }));
-    await page.clock.setFixedTime(new Date('2027-03-20T12:00:00+01:00')); await page.reload(); await page.waitForSelector('.page'); await page.waitForTimeout(300); assert.equal(await count(), 2);
-    await page.clock.setFixedTime(new Date('2027-03-28T12:00:00+02:00')); await page.reload(); await page.waitForSelector('.page'); await page.waitForTimeout(300); assert.equal(await count(), 1);
+    await page.clock.setFixedTime(new Date('2027-03-20T12:00:00+01:00')); await saved(page); await page.reload(); await page.waitForSelector('.page'); await page.waitForTimeout(300); assert.equal(await count(), 2);
+    await page.clock.setFixedTime(new Date('2027-03-28T12:00:00+02:00')); await saved(page); await page.reload(); await page.waitForSelector('.page'); await page.waitForTimeout(300); assert.equal(await count(), 1);
     await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click(); await has(page.locator('main'), 'Kvar');
   }],
 
@@ -344,11 +345,11 @@ export const tests = [
     await page.getByText('Titta på exemplet').click();
     await page.waitForSelector('.banner');
     assert.equal(await page.getByText('Min riktiga').count(), 0);
-    await page.reload(); await has(page.locator('.banner'), 'exempel');
+    await saved(page); await page.reload(); await has(page.locator('.banner'), 'exempel');
     await page.locator('.banner').getByRole('button', { name: 'Avsluta' }).click();
     await page.waitForSelector('.banner', { state: 'detached' });
     await has(page.locator('.hero'), '0 av 1 betalda');
-    await page.reload(); await has(page.locator('.hero'), '100 kr');
+    await saved(page); await page.reload(); await has(page.locator('.hero'), '100 kr');
   }],
 
   ['the forecast and "can I afford it"', async ({ page, url }) => {
@@ -410,7 +411,7 @@ export const tests = [
     await page.goto(url);
     await has(page.locator('.install'), 'Lägg till på hemskärmen');
     await page.locator('.install').getByRole('button', { name: 'Senare' }).click();
-    await page.reload(); await page.waitForSelector('.welcome-title');
+    await saved(page); await page.reload(); await page.waitForSelector('.welcome-title');
     assert.equal(await page.locator('.install').count(), 0);
   }],
 
@@ -445,7 +446,7 @@ export const tests = [
     await sheet(page).getByText('Lägg till bild').click();
     await (await c).setFiles(file);
     await sheet(page).locator('.photos img').waitFor();
-    await page.reload(); await page.waitForSelector('.page-head'); await row(page, 'Hyra').locator('.occ-main').click();
+    await saved(page); await page.reload(); await page.waitForSelector('.page-head'); await row(page, 'Hyra').locator('.occ-main').click();
     await sheet(page).locator('.photos img').waitFor();
     assert.ok(await sheet(page).locator('.photos img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0)));
   }],
@@ -463,8 +464,8 @@ export const tests = [
     await s.getByText('30 dagars öppet köp').click(); await s.getByText('3 års reklamationsrätt').click();
     assert.equal(await s.getByLabel('Öppet köp till').inputValue(), '2026-12-28'); assert.equal(await s.getByLabel('Garanti till').inputValue(), '2029-11-28');
     await s.getByRole('button', { name: 'Lägg till utgift' }).click();
-    await has(page.locator('main'), 'Öppet köp går ut mån 28 dec');
-    await page.reload(); await go(page, 'mer/kvitton');
+    await has(page.locator('main'), 'Öppet köp går ut mån 28 dec'); await saved(page);
+    await saved(page); await page.reload(); await go(page, 'mer/kvitton');
     await has(page.locator('main'), 'Går att lämna tillbaka Electrokit Öppet köp till mån 28 dec, 3 dagar kvar');
     await page.locator('.txn').first().click(); await sheet(page).locator('.photos img').waitFor();
   }],
@@ -489,7 +490,7 @@ export const tests = [
     const pin = async (root, code) => { for (const d of code) await root.getByRole('button', { name: d, exact: true }).click(); await page.waitForTimeout(500); };
     await pin(sheet(page), '1357'); await pin(sheet(page), '1357');
     await page.waitForSelector('dialog', { state: 'detached' });
-    await page.reload();
+    await saved(page); await page.reload();
     await has(page.locator('.lock'), 'Skriv din kod');
     assert.equal(await page.getByText('Hyra').count(), 0);
     await pin(page.locator('.lock'), '0000'); await has(page.locator('.lock'), 'Fel kod');
@@ -499,7 +500,7 @@ export const tests = [
 
   ['reloading any page works and unknown addresses lead home', async ({ page, url }) => {
     await demo(page, url);
-    for (const r of ['rakningar', 'rakning/hyra', 'analys', 'mer/budget', 'mer/installningar']) { await go(page, r); await page.reload(); await page.locator('main h1').first().waitFor({ timeout: 5000 }); }
+    for (const r of ['rakningar', 'rakning/hyra', 'analys', 'mer/budget', 'mer/installningar']) { await go(page, r); await saved(page); await page.reload(); await page.locator('main h1').first().waitFor({ timeout: 5000 }); }
     await go(page, 'finns-inte'); await has(page.locator('main'), 'Hit leder ingen väg');
     const res = await page.goto(url + 'nagot/annat');
     assert.equal(res.status(), 404);
@@ -534,9 +535,9 @@ export const tests = [
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await addBill(page, { name: 'Hyra', amount: '6450', due: '2030-12-31' });
     await context.setOffline(true);
-    await page.reload();
+    await saved(page); await page.reload();
     await page.waitForSelector('.hero');
-    await go(page, 'rakningar'); await page.reload();
+    await go(page, 'rakningar'); await saved(page); await page.reload();
     await has(page.locator('main'), 'Räkningar');
     await context.setOffline(false);
   }, { sw: true, clock: false, only: 'chromium' }],

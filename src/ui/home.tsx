@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isAutomatic, occurrences, overdue, type Occ } from '../core/bills.ts';
 import { addDays, addMonthKey, formatDate, monthName, relative, type MonthKey } from '../core/dates.ts';
 import { forecast, insights, summarize, type Insight } from '../core/economy.ts';
@@ -79,6 +79,7 @@ function MonthSheet({ period }: { period: MonthKey }) {
 export function HomePage() {
   const s = useApp();
   const { data, recs, today } = s;
+  useEffect(() => { document.title = 'Bra koll'; }, []);
   const now = periodOf(today, data.settings.periodDay);
   const [key, setKey] = useState<MonthKey>(now);
   const sum = useMemo(() => summarize(data, recs, key, today), [data, recs, key, today]);
