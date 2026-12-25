@@ -12,6 +12,7 @@ declare module 'react' {
   export function useRef<T>(initial: T): RefObject<T>;
   export function useEffect(fn: () => void | (() => void), deps?: readonly unknown[]): void;
   export function useLayoutEffect(fn: () => void | (() => void), deps?: readonly unknown[]): void;
+  export function useDeferredValue<T>(value: T): T;
   export function useMemo<T>(fn: () => T, deps: readonly unknown[]): T;
   export function useCallback<T>(fn: T, deps: readonly unknown[]): T;
   export function useId(): string;

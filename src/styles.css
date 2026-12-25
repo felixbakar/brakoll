@@ -102,7 +102,10 @@ a.btn { text-decoration: none; color: inherit; }
 
 /* ── Start page ─────────────────────────────────────────── */
 .home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
-.home-head h1 { font-size: 23px; letter-spacing: -.02em; }
+.home-head > .iconbtn { margin-left: auto; margin-right: -6px; }
+.monthnav-name { overflow-wrap: normal; }
+@media (max-width: 359px) { .home-head > .iconbtn { display: none; } }
+.home-head h1 { white-space: nowrap; font-size: 23px; letter-spacing: -.02em; }
 .monthnav { display: flex; align-items: center; justify-content: space-between; }
 .home-head .monthnav { background: var(--btn); border-radius: 23px; }
 .home-head .iconbtn { width: 42px; height: 46px; }
@@ -298,6 +301,7 @@ a.btn { text-decoration: none; color: inherit; }
 .chip .icon { color: color-mix(in oklab, var(--c, var(--accent)), var(--tile-ink)); }
 .chip.chip-on { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); font-weight: 600; }
 .chip-on .icon { color: inherit; }
+.chips-try { margin-top: 14px; }
 .chips-gap { margin: -4px 0 16px; }
 .chip:disabled { opacity: .5; }
 .ownrow { display: flex; gap: 10px; margin-top: 12px; }
@@ -477,6 +481,7 @@ body:has(.sticky) .sticky { bottom: calc(var(--safe-b) + 10px); }
 .found dt { font-weight: 400; color: var(--ink-2); }
 .found dd { font-weight: 600; text-align: right; white-space: normal; }
 .toolbar { display: flex; gap: 10px; }
+.answer { padding: 16px 18px; margin: 0 0 14px; border-radius: 22px; background: var(--accent-soft); } .answer p { margin: 4px 0 0; } .answer > small { display: block; font-size: 15px; } .answer .hero-sum { margin: 2px 0 6px; font-size: clamp(30px, 9vw, 38px); }
 .searchbox { position: relative; flex: 1; margin-bottom: 14px; }
 .searchbox .icon { position: absolute; left: 16px; top: 17px; color: var(--ink-2); pointer-events: none; z-index: 1; }
 .searchbox input { padding-left: 46px; }

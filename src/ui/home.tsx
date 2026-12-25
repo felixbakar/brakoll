@@ -14,6 +14,7 @@ import { ImportSheet } from './import.tsx';
 import { InstallTip } from './install.tsx';
 import { RestoreSheet, backupAge } from './backup.tsx';
 import { OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
+import { SearchSheet } from './search.tsx';
 import { Button, CategoryIcon, cx, IconButton, Page, Section, Sheet, Tile } from './parts.tsx';
 import { BillRing } from './rings.tsx';
 import { TxnForm } from './txn.tsx';
@@ -95,7 +96,7 @@ export function HomePage() {
   const pay = [...late, ...act];
   return (
     <main className="page page-home">
-      <header className="home-head"><h1>Bra koll</h1><MonthNav value={key} onChange={setKey} /></header>
+      <header className="home-head"><h1>Bra koll</h1><IconButton icon="search" label="Sök" onClick={() => openSheet(<SearchSheet />)} /><MonthNav value={key} onChange={setKey} /></header>
       <section className={cx('hero', done && 'hero-done')} aria-label={monthName(key, today)} onTouchStart={swipe.start} onTouchEnd={swipe.end}>
         <BillRing list={sum.bills.filter((o) => o.status !== 'skipped')} onOpen={(o) => openSheet(<OccSheet id={o.id} due={o.due} />)}>
           {sum.activeCount === 0

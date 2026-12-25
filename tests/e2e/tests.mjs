@@ -218,8 +218,19 @@ export const tests = [
     await has(page.locator('main'), 'Kom in 23 900 kr'); const over = await page.locator('.verdict .hero-sum').innerText();
     await go(page, 'hem'); await has(page.locator('.tear'), over.replace(/\s/g, ' '));
     await go(page, 'mer/manadsrapport'); await page.getByRole('button', { name: 'Förra månaden' }).click(); await has(page.locator('main'), 'Jämfört med oktober');
-    await go(page, 'mer'); await page.getByRole('button', { name: 'Sök', exact: true }).click(); await sheet(page).getByRole('searchbox').fill('karlstadsb'); await has(sheet(page), 'Köp och inkomster'); await has(sheet(page), 'mån 14 dec, transport 621 kr');
+    await go(page, 'mer'); await page.getByRole('button', { name: 'Sök', exact: true }).click(); await sheet(page).getByRole('searchbox').fill('karlstadsb'); await has(sheet(page), 'mån 14 dec, transport 621 kr');
     await sheet(page).getByRole('searchbox').fill('hyr'); await has(sheet(page), 'Hyra');
+  }],
+
+  ['the search answers questions', async ({ page, url }) => {
+    await demo(page, url); await page.getByRole('button', { name: 'Sök', exact: true }).click();
+    const s = sheet(page), box = s.getByRole('searchbox'), answer = s.locator('.answer');
+    await s.getByRole('button', { name: 'Mat förra månaden' }).click(); await has(answer, 'Mat i november 2 649 kr 8 köp');
+    await box.fill('mat'); await has(answer, '60 köp, i snitt'); await s.locator('.col').nth(4).click(); assert.equal(await box.inputValue(), 'mat september 2026'); await has(answer, 'Mat i september');
+    await box.fill('obetalda'); await has(answer, '10 räkningar'); await s.getByRole('button', { name: /Tandläkare, markera som betald/ }).click(); await has(answer, '9 räkningar');
+    await box.fill('när betalade jag hyran'); await has(answer, 'Senast betald fre 27 nov');
+    await box.fill('wilys'); await has(s, 'Visar träffar för ”willys”.'); await box.fill('hyra 2025'); await s.getByRole('button', { name: 'Sök på ”hyra” utan tid' }).click(); await has(answer, '7 räkningar, i snitt 3 225 kr per månad');
+    await box.fill('mörkt'); await s.getByRole('button', { name: 'Inställningar' }).click(); await has(page.locator('main'), 'Tema');
   }],
 
   ['Swish opens with everything filled in', async ({ page, url }) => {

@@ -3,7 +3,7 @@ import { cashPart, currentTerm, isAutomatic, nextOpen, occurrences, yearlyCost, 
 import { holidayName } from '../core/bankdays.ts';
 import { categoryOf } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, formatDateShort, monthName, weekday, WEEKDAYS_SHORT, type ISO, type MonthKey } from '../core/dates.ts';
-import { loanLeft, mineOf, priceHistory, sameMonthLastYear, summarize } from '../core/economy.ts';
+import { loanLeft, priceHistory, sameMonthLastYear, summarize } from '../core/economy.ts';
 import { formatKr, formatKrRounded, formatNumber } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
 import { describeRule, timesPerYear } from '../core/recurrence.ts';
@@ -13,12 +13,12 @@ import { useApp } from '../data/store.ts';
 import { BillForm, PasteSheet } from './bill-form.tsx';
 import { PriceChart } from './charts.tsx';
 import { MonthNav } from './home.tsx';
-import { METHOD_NAMES, occKr, OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
-import { Button, CategoryIcon, Confirm, cx, Empty, IconButton, Page, Section, Segments, Sheet } from './parts.tsx';
+import { METHOD_NAMES, occKr, OccList, PayRound, sumOf } from './occ.tsx';
+import { Button, CategoryIcon, Confirm, cx, Empty, IconButton, Page, Section, Segments } from './parts.tsx';
 import { sendBills } from './share.tsx';
-import { back, closeSheet, go, openSheet } from './shell.ts';
+import { SearchSheet } from './search.tsx';
+import { back, go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
-import { TxnRow } from './txn.tsx';
 import { CancelSheet } from './cancel.tsx';
 
 type View = 'lista' | 'kalender' | 'alla';
@@ -171,26 +171,6 @@ export function BillPage({ id }: { id: string }) {
         <button type="button" className="bad" onClick={() => openSheet(<Confirm title={`Ta bort ${b.name}?`} text="Räkningen och dess historik flyttas till papperskorgen. Vill du behålla historiken kan du avsluta den i stället." yes="Ta bort" bad onYes={() => { back('rakningar'); void remove('bills', b, b.name); }} />)}><Icon name="trash" />Ta bort</button>
       </div>
     </Page>
-  );
-}
-
-export function SearchSheet() {
-  const { data, recs, today } = useApp();
-  const [q, setQ] = useState('');
-  const s = q.trim().toLowerCase(), digits = s.replace(/[^\d]/g, '');
-  const hits = s.length < 2 ? [] : data.bills.filter((b) => !b.deletedAt && (`${b.name} ${b.note} ${b.shareWith} ${categoryOf(b.category, data.settings.categories).name}`.toLowerCase().includes(s) || (digits.length > 2 && `${b.ocr}|${b.giro}`.replace(/[^\d|]/g, '').includes(digits))));
-  const amount = /^\d+([.,]\d{1,2})?$/.test(s) ? Math.round(Number(s.replace(',', '.')) * 100) : null;
-  const byAmount = amount ? occurrences(data.bills, recs, addMonths(today, -24), addMonths(today, 2), today).filter((o) => o.amount === amount && !hits.includes(o.bill)).reverse().slice(0, 20) : [];
-  const buys = s.length < 2 ? [] : data.txns.filter((t) => !t.deletedAt && (`${t.text} ${t.shareWith ?? ''} ${categoryOf(t.category, data.settings.categories).name}`.toLowerCase().includes(s) || t.amount === amount)).sort((a, b) => b.date.localeCompare(a.date));
-  return (
-    <Sheet title="Sök">
-      <div className="searchbox"><Icon name="search" size={20} /><input type="search" aria-label="Sök räkning eller köp" placeholder="Namn, butik, belopp eller OCR" value={q} onChange={(e: { target: HTMLInputElement }) => setQ(e.target.value)} /></div>
-      {hits.length > 0 && <ul className="occs">{hits.map((b) => <BillLine key={b.id} b={b} />)}</ul>}
-      {byAmount.length > 0 && <Section title="Med det beloppet"><ul className="occs">{byAmount.map((o) => <li key={o.id}><button type="button" className="txn" onClick={() => { closeSheet(); openSheet(<OccSheet id={o.id} due={o.due} />); }}><CategoryIcon id={o.bill.category} /><span className="occ-text"><b>{o.bill.name}</b><small>{formatDate(o.due, today)}</small></span><b className="num">{formatKr(o.amount)}</b></button></li>)}</ul></Section>}
-      {buys.length > 0 && <Section title="Köp och inkomster" aside={buys.length > 1 ? formatKr(buys.reduce((a, t) => a + (t.kind === 'expense' ? mineOf(t) : 0), 0)) : undefined}><ul className="occs">{buys.slice(0, 30).map((t) => <TxnRow key={t.id} t={t} />)}</ul>{buys.length > 30 && <p className="aside-line">Visar de 30 senaste av {buys.length}.</p>}</Section>}
-      {s.length >= 2 && !hits.length && !byAmount.length && !buys.length && <p className="lead">Inget hittades för ”{q.trim()}”.</p>}
-      {s.length < 2 && <p className="aside-line">Söker bland räkningar, köp och inkomster.</p>}
-    </Sheet>
   );
 }
 

@@ -2,6 +2,14 @@
 
 Newest version first.
 
+## 2.10.0 – 2026-12-25
+
+- The search answers questions: "mat i november", "obetalda", "över 500 kr i höst", "när betalade jag hyran", "Willys i år". It shows the sum, the average per month and a chart, and tapping a month asks about that month.
+- It understands endings and spelling mistakes, times such as "senaste två veckorna", and amounts, OCR and giro numbers. When it has to guess, it says so.
+- It also finds pages and settings, savings goals and loans.
+- Search is on the start page too.
+- New tests: the answers must equal the numbers on the analysis page, and 4,000 random questions must not break it.
+
 ## 2.9.0 – 2026-12-25
 
 - Reminders are put in the phone's calendar once and then go on by themselves, instead of being added again every three months. The day-by-day list with amounts is still there.
