@@ -11,7 +11,7 @@
   --green: #0a7350; --on-green: #ffffff; --green-soft: #dcf1e8;
   --red: #bb1f44; --on-red: #ffffff; --red-soft: #fbe4ea;
   --amber: #875000; --amber-soft: #fdeecf;
-  --chart: #2c5fd0;
+  --chart: #2c5fd0; --chart-2: #e08a00; --chart-3: #12936a;
   --shadow: 0 1px 0 rgb(22 32 74 / .06), 0 10px 24px -14px rgb(22 32 74 / .35);
   --tabs: 64px;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
@@ -25,7 +25,7 @@
   --green: #57d0a1; --on-green: #06251a; --green-soft: #153c3d;
   --red: #ff8ba3; --on-red: #33020f; --red-soft: #472245;
   --amber: #f4bd62; --amber-soft: #3b3245;
-  --chart: #7f9bff;
+  --chart: #7593fb; --chart-2: #c98a1c; --chart-3: #1fa57c;
   --shadow: none;
 }
 
@@ -107,7 +107,7 @@ svg { display: block; flex: none; }
 /* Perforation with punched notches, like the tear-off part of a slip. */
 .hero:has(.tear) { --cut: 5.4rem; --hole: radial-gradient(circle 8px at 0 calc(100% - var(--cut)), #0000 95%, #000); --hole-r: radial-gradient(circle 8px at 100% calc(100% - var(--cut)), #0000 95%, #000);
   -webkit-mask-image: var(--hole), var(--hole-r); mask-image: var(--hole), var(--hole-r); -webkit-mask-composite: source-in; mask-composite: intersect; }
-.tear { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; height: 5.4rem; align-content: center; margin: 20px -20px -20px; padding: 0 20px 2px; border-top: 2px dashed var(--line); }
+.tear { width: calc(100% + 40px); display: grid; grid-template-columns: 1fr 1fr; gap: 16px; height: 5.4rem; align-content: center; margin: 20px -20px -20px; padding: 0 20px 2px; border-top: 2px dashed var(--line); }
 .tear small, .tile small { display: block; }
 .tear b { font-size: 21px; letter-spacing: -.01em; }
 
@@ -299,6 +299,15 @@ svg { display: block; flex: none; }
 .goals { background: none; box-shadow: none; display: grid; gap: 12px; margin-bottom: 16px; }
 .goal { background: var(--slip); border-radius: 6px; padding: 16px; box-shadow: var(--shadow); }
 
+.split { display: flex; gap: 2px; height: 22px; border-radius: 4px; overflow: hidden; background: var(--line); margin-bottom: 14px; }
+.split-a { background: var(--chart); } .split-b { background: var(--chart-2); } .split-c { background: var(--chart-3); }
+.sumup { background: var(--slip); border-radius: 6px; padding: 4px 14px; margin-bottom: 14px; }
+.sumup > div { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; }
+.sumup dt { font-weight: 400; display: flex; align-items: center; gap: 9px; }
+.sumup dt em { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.sumup-total { border-top: 2px dashed var(--line); font-weight: 700; font-size: 19px; }
+.sumup-total dt { font-weight: 700; }
+
 /* ── Sheets ─────────────────────────────────────────────── */
 .sheet { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; }
 .sheet[open] { display: flex; align-items: flex-end; justify-content: center; }
@@ -353,6 +362,8 @@ svg { display: block; flex: none; }
 .amount span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--ink-2); pointer-events: none; }
 .amount-big input { font-size: 32px; font-weight: 700; min-height: 68px; letter-spacing: -.02em; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; align-items: start; }
+.pair-top { margin-top: 16px; }
+.row-tight { margin-top: -4px; gap: 4px 22px; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; margin-bottom: 10px; }
 .toggle label { flex: 1; }
 .toggle label span { display: block; font-weight: 700; }

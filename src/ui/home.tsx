@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { isAutomatic, occurrences, overdue, type Occ } from '../core/bills.ts';
-import { addDays, addMonthKey, diffDays, formatDate, monthName, relative, type MonthKey } from '../core/dates.ts';
+import { addDays, addMonthKey, formatDate, monthName, relative, type MonthKey } from '../core/dates.ts';
 import { forecast, insights, summarize, type Insight } from '../core/economy.ts';
 import { formatKr, formatKrRounded } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
@@ -12,7 +12,7 @@ import { ImportSheet } from './import.tsx';
 import { InstallTip } from './install.tsx';
 import { RestoreSheet, backupAge } from './backup.tsx';
 import { OccList, OccSheet, PayRound, sumOf, whenText } from './occ.tsx';
-import { Button, cx, IconButton, Page, Section } from './parts.tsx';
+import { Button, cx, IconButton, Page, Section, Sheet } from './parts.tsx';
 import { go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
 
@@ -43,6 +43,39 @@ export function MonthNav({ value, onChange }: { value: MonthKey; onChange: (k: M
   );
 }
 
+/** Sideways swipes only: anything that looks like scrolling is left alone. */
+let touch = { x: 0, y: 0, t: 0 };
+export function swipeX(move: (dir: 1 | -1) => void) {
+  return {
+    start: (e: TouchEvent) => { const p = e.changedTouches[0]; touch = { x: p.clientX, y: p.clientY, t: Date.now() }; },
+    end: (e: TouchEvent) => {
+      const p = e.changedTouches[0], dx = p.clientX - touch.x, dy = p.clientY - touch.y;
+      // The outer edge belongs to the phone's own back gesture.
+      if (touch.x > 24 && touch.x < innerWidth - 24 && Math.abs(dx) > 60 && Math.abs(dx) > 2.5 * Math.abs(dy) && Date.now() - touch.t < 700) move(dx < 0 ? 1 : -1);
+    },
+  };
+}
+
+/** Where the month's money goes, line by line, so the figure on the slip can be trusted. */
+function MonthSheet({ period }: { period: MonthKey }) {
+  const { data, recs, today } = useApp();
+  const s = summarize(data, recs, period, today);
+  const money = s.income + s.extraIncome, parts = [{ id: 'a', name: 'Räkningar, din del', v: s.myBills }, { id: 'b', name: 'Utgifter', v: s.spent }, { id: 'c', name: 'Sparande', v: s.saving }].filter((p) => p.v > 0);
+  const scale = Math.max(money, parts.reduce((t, p) => t + p.v, 0), 1);
+  return (
+    <Sheet title={cap(monthName(period, today))}>
+      <div className="split" role="img" aria-label={parts.map((p) => `${p.name} ${Math.round((p.v / scale) * 100)} procent`).join(', ')}>{parts.map((p) => <i key={p.id} className={'split-' + p.id} style={{ width: `${(p.v / scale) * 100}%` }} />)}</div>
+      <dl className="sumup">
+        <div><dt>Lön och återkommande</dt><dd className="num">{formatKr(s.income)}</dd></div>
+        {s.extraIncome > 0 && <div><dt>Andra inkomster</dt><dd className="num">{formatKr(s.extraIncome)}</dd></div>}
+        {parts.map((p) => <div key={p.id}><dt><em className={'split-' + p.id} />{p.name}</dt><dd className="num">{formatKr(-p.v)}</dd></div>)}
+        <div className="sumup-total"><dt>{s.left < 0 ? 'Fattas' : 'Över'}</dt><dd className={cx('num', s.left < 0 && 'minus')}>{formatKr(Math.abs(s.left))}</dd></div>
+      </dl>
+      <p className="sheet-text">{s.daysLeft > 0 && s.left > 0 ? <>Det räcker till <b className="num">{formatKr(Math.floor(s.perDay / 100) * 100)}</b> om dagen i {s.daysLeft} {s.daysLeft === 1 ? 'dag' : 'dagar'}. </> : null}Obetalda räkningar är också med.{s.saving > 0 && ' Sparandet är det du har planerat för dina sparmål.'}</p>
+    </Sheet>
+  );
+}
+
 export function HomePage() {
   const s = useApp();
   const { data, recs, today } = s;
@@ -56,6 +89,7 @@ export function HomePage() {
 
   if (!data.bills.some((b) => !b.deletedAt) && !data.txns.some((t) => !t.deletedAt)) return <Welcome />;
 
+  const swipe = swipeX((dir) => setKey(addMonthKey(key, dir)));
   const done = sum.activeCount > 0 && sum.paidCount === sum.activeCount;
   const hasEconomy = sum.income + sum.extraIncome > 0;
   const soon = next.filter((o) => o.status === 'soon');
@@ -66,7 +100,7 @@ export function HomePage() {
   return (
     <main className="page page-home">
       <h1 className="sr">Bra koll</h1>
-      <div className="envelope">
+      <div className="envelope" onTouchStart={swipe.start} onTouchEnd={swipe.end}>
         <MonthNav value={key} onChange={setKey} />
         <section className="slip hero" aria-label={monthName(key, today)}>
           {sum.activeCount === 0
@@ -78,12 +112,12 @@ export function HomePage() {
               {done && <div className="stamp stamp-hero" aria-hidden="true"><b>Betalt</b><span>{monthName(key, today)}</span></div>}
               <Stubs list={sum.bills.filter((o) => o.status !== 'skipped')} />
             </>}
-          {hasEconomy && <div className="tear">
+          {hasEconomy && <button type="button" className="tear" aria-label="Visa hur det räknas" onClick={() => openSheet(<MonthSheet period={key} />)}>
             <div><small>{sum.left < 0 ? 'Fattas efter allt' : 'Över efter allt'}</small><b className={cx('num', sum.left < 0 && 'minus')}>{formatKrRounded(Math.abs(sum.left))}</b></div>
             {sum.daysLeft > 0 && sum.left > 0 && key === now
               ? <div><small>Per dag i {sum.daysLeft} {sum.daysLeft === 1 ? 'dag' : 'dagar'}</small><b className="num">{formatKrRounded(sum.perDay)}</b></div>
               : <div><small>In denna månad</small><b className="num">{formatKrRounded(sum.income + sum.extraIncome)}</b></div>}
-          </div>}
+          </button>}
         </section>
       </div>
 
@@ -142,4 +176,3 @@ function Welcome() {
   );
 }
 
-export function daysUntil(a: string, b: string) { return diffDays(a, b); }

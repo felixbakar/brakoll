@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { currentTerm, isAutomatic, type Occ } from '../core/bills.ts';
 import { holidayName } from '../core/bankdays.ts';
 import { formatDate, isISO, relative, weekday, type ISO } from '../core/dates.ts';
@@ -9,7 +9,7 @@ import { occurrences } from '../core/bills.ts';
 import { addPhoto, editOcc, pay, skip, unpay } from '../data/actions.ts';
 import type { Bill } from '../core/types.ts';
 import { getState, useApp } from '../data/store.ts';
-import { getOne, type StoredFile } from '../data/db.ts';
+import { Photos } from './photos.tsx';
 import { closeAllSheets, closeSheet, go, openSheet } from './shell.ts';
 import { AmountField, Button, CategoryIcon, copyText, cx, DateField, pickFile, Sheet, TextField, useAmount } from './parts.tsx';
 import { Icon } from './icons.tsx';
@@ -173,7 +173,7 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
       {paid && o.estimated && <p className="note"><Icon name="info" size={18} />Beloppet är en gissning, eftersom räkningen varierar.</p>}
       {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
       {(o.rec?.note || b.note) && <p className="note"><Icon name="note" size={18} />{o.rec?.note || b.note}</p>}
-      <Photos occ={o} />
+      <Photos ids={o.rec?.files ?? []} title={b.name} onRemove={(id) => void editOcc(o, { files: (getState().recs.get(o.id)?.files ?? []).filter((x) => x !== id) }, 'Bilden är borttagen')} />
       <div className="actions">
         {!income && <button type="button" onClick={() => pickFile('image/*,application/pdf', (f) => void addPhoto(o, f))}><Icon name="camera" />Lägg till bild</button>}
         {!paid && o.status !== 'skipped' && <button type="button" onClick={() => openSheet(<EditOccSheet occ={o} />)}><Icon name="edit" />Ändra bara den här</button>}
@@ -182,48 +182,6 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
       </div>
     </Sheet>
   );
-}
-
-function Photos({ occ }: { occ: Occ }) {
-  const ids = occ.rec?.files ?? [];
-  const [files, setFiles] = useState<{ id: string; url: string; type: string; name: string }[]>([]);
-  const key = ids.join();
-  useEffect(() => {
-    let live = true;
-    const urls: string[] = [];
-    void Promise.all(ids.map((id) => getOne<StoredFile>('files', id))).then((list) => {
-      if (!live) return;
-      setFiles(list.filter((f): f is StoredFile => !!f).map((f) => {
-        const url = URL.createObjectURL(new Blob([f.bytes], { type: f.type }));
-        urls.push(url);
-        return { id: f.id, url, type: f.type, name: f.name };
-      }));
-    });
-    return () => { live = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [key]);
-  if (!files.length) return null;
-  return (
-    <ul className="photos">
-      {files.map((f, i) => (
-        <li key={f.id}>
-          <button type="button" aria-label={`Visa bild ${i + 1}`} onClick={() => (f.type === 'application/pdf' ? window.open(f.url) : openSheet(<PhotoSheet occ={occ} id={f.id} />))}>
-            {f.type === 'application/pdf' ? <span className="pdf"><Icon name="slip" />PDF</span> : <img src={f.url} alt="" />}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function PhotoSheet({ occ, id }: { occ: Occ; id: string }) {
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    let made = '';
-    void getOne<StoredFile>('files', id).then((f) => { if (f) { made = URL.createObjectURL(new Blob([f.bytes], { type: f.type })); setUrl(made); } });
-    return () => URL.revokeObjectURL(made);
-  }, [id]);
-  const drop = () => { closeSheet(); void editOcc(occ, { files: (getState().recs.get(occ.id)?.files ?? []).filter((x) => x !== id) }, 'Bilden är borttagen'); };
-  return <Sheet title={occ.bill.name} footer={<Button kind="bad" icon="trash" onClick={drop}>Ta bort bilden</Button>}>{url && <img className="photo-full" src={url} alt={`Bild till ${occ.bill.name}`} />}</Sheet>;
 }
 
 /**

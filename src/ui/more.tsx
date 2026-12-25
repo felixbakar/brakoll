@@ -30,6 +30,7 @@ export function MorePage() {
       <Section title="Pengar">
         <div className="links">
           <LinkRow icon="wallet" title="Utgifter och inkomster" text="Köp, matkassar och annat" onClick={() => go('mer/utgifter')} />
+          <LinkRow icon="slip" title="Kvitton och garantier" text="Öppet köp och reklamation" onClick={() => go('mer/kvitton')} />
           <LinkRow icon="repeat" title="Abonnemang" value={subs.length ? `${formatKrRounded(subs.reduce((s, b) => s + yearlyCost(b, today), 0))} per år` : undefined} onClick={() => go('mer/abonnemang')} />
           <LinkRow icon="target" title="Budget" text="Gräns per kategori" onClick={() => go('mer/budget')} />
           <LinkRow icon="coins" title="Sparmål" value={saved ? formatKrRounded(saved) : undefined} onClick={() => go('mer/sparmal')} />

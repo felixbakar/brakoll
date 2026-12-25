@@ -21,10 +21,10 @@ import { YearPage } from './year.tsx';
 import { SettingsPage } from './settings.tsx';
 import { closeSheet, go, openSheet, useRoute, useSheets } from './shell.ts';
 import { StartPage } from './start.tsx';
-import { TxnForm, TxnsPage } from './txn.tsx';
+import { ReceiptsPage, TxnForm, TxnsPage } from './txn.tsx';
 
 const MORE: Record<string, () => ReactNode> = {
-  utgifter: () => <TxnsPage />, abonnemang: () => <SubsPage />, budget: () => <BudgetPage />, sparmal: () => <GoalsPage />, lan: () => <LoansPage />, delat: () => <SharedPage />,
+  utgifter: () => <TxnsPage />, kvitton: () => <ReceiptsPage />, abonnemang: () => <SubsPage />, budget: () => <BudgetPage />, sparmal: () => <GoalsPage />, lan: () => <LoansPage />, delat: () => <SharedPage />,
   rakningskonto: () => <BillAccountPage />, paminnelser: () => <RemindersPage />, backup: () => <BackupPage />, installningar: () => <SettingsPage />, papperskorg: () => <TrashPage />, arskoll: () => <YearPage />,
 };
 

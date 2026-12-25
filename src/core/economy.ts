@@ -299,6 +299,12 @@ export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Ins
   if (owed.length) {
     out.push({ id: 'owed', tone: 'info', title: `${d.settings.partner || 'Andra'} är skyldig dig ${t.kr(sum(owed, (x) => x.amount))}`, body: `För ${owed.length} ${owed.length === 1 ? 'delad räkning' : 'delade räkningar'} som du har betalat.`, go: 'mer/delat' });
   }
+  for (const x of d.txns) {
+    if (x.deletedAt) continue;
+    const name = x.text || 'Köpet';
+    if (x.returnBy && diffDays(today, x.returnBy) >= 0 && diffDays(today, x.returnBy) <= 5) out.push({ id: 'return-' + x.id, tone: 'warn', title: `Öppet köp går ut ${t.date(x.returnBy)}`, body: `${name}, ${t.kr(x.amount)}. Lämna tillbaka innan dess om du ångrar dig.`, go: 'mer/kvitton' });
+    if (x.warrantyUntil && diffDays(today, x.warrantyUntil) >= 0 && diffDays(today, x.warrantyUntil) <= 30) out.push({ id: 'warranty-' + x.id, tone: 'info', title: `Garantin går ut ${t.date(x.warrantyUntil)}`, body: `${name}. Kolla att allt fungerar.`, go: 'mer/kvitton' });
+  }
   for (const b of d.budgets) {
     if (b.deletedAt || !b.amount) continue;
     const key = periodOf(today, d.settings.periodDay);

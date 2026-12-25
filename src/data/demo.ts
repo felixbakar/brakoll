@@ -39,7 +39,7 @@ export function demoData(today: ISO): Data {
   const shops: [string, string, number, number, number][] = [['Willys', 'mat', 412, 6, 1], ['ICA Kvantum', 'mat', 186, 9, 3], ['Karlstadsbuss', 'transport', 540, 30, 11], ['Plantagen', 'hem', 249, 24, 8], ['Pizzeria', 'noje', 135, 13, 5], ['Apotek', 'halsa', 98, 35, 17], ['Electrokit', 'teknik', 329, 41, 14]];
   const txns = [];
   for (const [text, category, amount, gap, first] of shops) for (let d = first, n = 0; d < 215; d += gap, n++) {
-    txns.push({ ...at, id: `t-${text}-${n}`, date: addDays(today, -d), amount: kr(Math.round(amount * (0.75 + ((n * 37 + amount) % 50) / 100))), kind: 'expense', category, text });
+    txns.push({ ...at, id: `t-${text}-${n}`, date: addDays(today, -d), amount: kr(Math.round(amount * (0.75 + ((n * 37 + amount) % 50) / 100))), kind: 'expense', category, text, ...(text === 'Electrokit' && n === 0 ? { returnBy: addDays(today, 16), warrantyUntil: addMonths(today, 36) } : {}) });
   }
   return readData({
     bills, recs, txns, settings,

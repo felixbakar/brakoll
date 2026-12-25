@@ -201,7 +201,7 @@ async function emptyTrash() {
     ...(['txns', 'goals', 'loans'] as const).flatMap((table) => (d[table] as Entity[]).filter(old).map((x) => ({ table, id: x.id }))),
   ];
   if (!gone.length) return;
-  const files = d.recs.filter((r) => bills.has(r.billId)).flatMap((r) => r.files ?? []);
+  const files = d.recs.filter((r) => bills.has(r.billId)).flatMap((r) => r.files ?? []).concat(d.txns.filter(old).flatMap((t) => t.files ?? []));
   await enqueue(() => db.write([...gone.map((g) => ({ store: g.table, remove: g.id })), ...files.map((id) => ({ store: 'files' as const, remove: id }))]));
   const data = applyTo(state.data, gone.map((g) => ({ ...g, value: null })));
   set({ data, recs: index(data.recs) });

@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { allCategories, guessCategory, INCOME_IDS } from '../core/categories.ts';
-import { formatDate, isISO, monthName, monthOf } from '../core/dates.ts';
+import { addDays, addMonths, diffDays, formatDate, isISO, monthName, monthOf } from '../core/dates.ts';
 import { formatKr } from '../core/money.ts';
 import type { Txn } from '../core/types.ts';
-import { remove, saveTxn } from '../data/actions.ts';
+import { remove, saveTxn, storePhoto } from '../data/actions.ts';
 import { useApp } from '../data/store.ts';
 import { closeSheet, openSheet } from './shell.ts';
-import { AmountField, Button, CategoryIcon, DateField, Empty, Page, Section, SelectField, Sheet, TextField, useAmount, cx } from './parts.tsx';
+import { AmountField, Button, CategoryIcon, DateField, Empty, Page, pickFile, Section, SelectField, Sheet, TextField, useAmount, cx } from './parts.tsx';
 import { Icon } from './icons.tsx';
+import { Photos } from './photos.tsx';
 
 export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense' | 'income' }) {
   const { data, today } = useApp();
@@ -16,6 +17,10 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
   const [text, setText] = useState(txn?.text ?? '');
   const [date, setDate] = useState<string>(txn?.date ?? today);
   const [picked, setPicked] = useState<string>(txn?.category ?? '');
+  const [files, setFiles] = useState<string[]>(txn?.files ?? []);
+  const [returnBy, setReturnBy] = useState<string>(txn?.returnBy ?? '');
+  const [warranty, setWarranty] = useState<string>(txn?.warrantyUntil ?? '');
+  const [more, setMore] = useState(!!(files.length || returnBy || warranty));
   const [tried, setTried] = useState(false);
   const touched = useRef(false);
   const guess = useMemo(() => guessCategory(text, data.settings.rules)?.category, [text]);
@@ -26,7 +31,7 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
     setTried(true);
     if (err || !isISO(date)) return;
     closeSheet();
-    void saveTxn({ date, amount: a.value!, kind: k, category, text: text.trim(), hash: txn?.hash ?? null }, txn ?? null);
+    void saveTxn({ date, amount: a.value!, kind: k, category, text: text.trim(), hash: txn?.hash ?? null, files, returnBy: isISO(returnBy) ? returnBy : null, warrantyUntil: isISO(warranty) ? warranty : null }, txn ?? null);
   };
   const touch = <T,>(f: (v: T) => void) => (v: T) => { touched.current = true; f(v); };
   return (
@@ -37,6 +42,16 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
       <TextField label={k === 'income' ? 'Från' : 'Var eller vad?'} value={text} onChange={touch(setText)} placeholder={k === 'income' ? 'Sålde telefon' : 'Willys'} />
       <SelectField label="Kategori" value={category} onChange={touch(setPicked)} options={allCategories(data.settings.categories).filter((c) => INCOME_IDS.has(c.id) === (k === 'income')).map((c) => [c.id, c.name])} />
       <DateField label="Datum" value={date} onChange={touch(setDate)} />
+      {k === 'expense' && <>
+        <button type="button" className="disclosure" aria-expanded={more} onClick={() => setMore(!more)}><Icon name={more ? 'down' : 'right'} size={18} />Kvitto, öppet köp och garanti</button>
+        {more && <div className="more">
+          <Photos ids={files} title={text || 'Kvitto'} onRemove={(id) => touch(setFiles)(files.filter((x) => x !== id))} />
+          <Button icon="camera" onClick={() => pickFile('image/*,application/pdf', (f) => void storePhoto(f).then((id) => { if (id) touch(setFiles)([...files, id]); }))}>{files.length ? 'Lägg till en bild till' : 'Lägg till kvitto'}</Button>
+          <div className="pair pair-top"><DateField label="Öppet köp till" value={returnBy} onChange={touch(setReturnBy)} /><DateField label="Garanti till" value={warranty} onChange={touch(setWarranty)} /></div>
+          <div className="row row-tight"><button type="button" className="textlink" onClick={() => isISO(date) && touch(setReturnBy)(addDays(date, 30))}>30 dagars öppet köp</button><button type="button" className="textlink" onClick={() => isISO(date) && touch(setWarranty)(addMonths(date, 36))}>3 års reklamationsrätt</button></div>
+          <p className="aside-line">Appen säger till innan tiden går ut.</p>
+        </div>}
+      </>}
     </Sheet>
   );
 }
@@ -48,6 +63,7 @@ export function TxnRow({ t }: { t: Txn }) {
     <li><button type="button" className="txn" onClick={() => openSheet(<TxnForm txn={t} />)}>
       <CategoryIcon id={t.category} />
       <span className="occ-text"><b>{t.text || name}</b><small>{formatDate(t.date, today)}{t.text ? `, ${name.toLowerCase()}` : ''}</small></span>
+      {!!t.files?.length && <Icon name="slip" size={18} />}
       <b className={cx('num', t.kind === 'income' && 'plus')}>{t.kind === 'income' ? '+' : ''}{formatKr(t.amount)}</b>
     </button></li>
   );
@@ -73,6 +89,27 @@ export function TxnsPage() {
           {[...months].map(([m, list]) => <Section key={m} title={monthName(m, today).replace(/^./, (c) => c.toUpperCase())} aside={q || hits.length > limit ? undefined : formatKr(total(list))}><ul className="occs">{list.map((t) => <TxnRow key={t.id} t={t} />)}</ul></Section>)}
           {hits.length > limit && <Button full onClick={() => setLimit(limit + 200)}>Visa fler</Button>}
         </>}
+    </Page>
+  );
+}
+
+/** Purchases with a receipt or a date worth remembering. */
+export function ReceiptsPage() {
+  const { data, today } = useApp();
+  const all = data.txns.filter((t) => !t.deletedAt && (t.files?.length || t.returnBy || t.warrantyUntil));
+  const soon = all.filter((t) => t.returnBy && t.returnBy >= today).sort((a, b) => a.returnBy!.localeCompare(b.returnBy!));
+  const rest = all.filter((t) => !soon.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
+  const line = (t: Txn) => {
+    const w = t.warrantyUntil;
+    return [t.returnBy && t.returnBy >= today ? `Öppet köp till ${formatDate(t.returnBy, today)}, ${diffDays(today, t.returnBy)} dagar kvar` : null, w ? (w >= today ? `Garanti till ${formatDate(w, today)}` : 'Garantin har gått ut') : null].filter(Boolean).join('. ') || `Köpt ${formatDate(t.date, today)}`;
+  };
+  const list = (l: Txn[]) => <ul className="occs">{l.map((t) => <li key={t.id}><button type="button" className="txn" onClick={() => openSheet(<TxnForm txn={t} />)}><CategoryIcon id={t.category} /><span className="occ-text"><b>{t.text || 'Köp'}</b><small>{line(t)}</small></span>{!!t.files?.length && <Icon name="slip" size={18} />}<b className="num">{formatKr(t.amount)}</b></button></li>)}</ul>;
+  return (
+    <Page title="Kvitton och garantier" backTo="mer">
+      {!all.length ? <Empty icon="slip" title="Inga kvitton sparade" text="Lägg till en utgift och öppna Kvitto, öppet köp och garanti. Ta en bild av kvittot, så hittar du det här när något går sönder."><Button kind="main" icon="plus" onClick={() => openSheet(<TxnForm />)}>Lägg till utgift</Button></Empty> : <>
+        {soon.length > 0 && <Section title="Går att lämna tillbaka">{list(soon)}</Section>}
+        {rest.length > 0 && <Section title="Sparade kvitton">{list(rest)}</Section>}
+      </>}
     </Page>
   );
 }

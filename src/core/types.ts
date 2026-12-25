@@ -86,6 +86,10 @@ export interface Txn extends Entity {
   category: string;
   text: string;
   hash?: string | null;
+  /** Receipts. */
+  files?: string[];
+  returnBy?: ISO | null;
+  warrantyUntil?: ISO | null;
 }
 
 export interface Budget extends Entity { amount: Ore }

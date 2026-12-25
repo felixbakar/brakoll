@@ -450,6 +450,37 @@ export const tests = [
     assert.ok(await sheet(page).locator('.photos img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0)));
   }],
 
+  ['receipts keep the picture and warn before the return date', async ({ page, url }) => {
+    await page.goto(url);
+    await add(page, 'Utgift');
+    const s = sheet(page);
+    await s.getByLabel('Belopp').fill('1290'); await s.getByLabel('Var eller vad?').fill('Electrokit'); await s.getByLabel('Datum').fill('2026-11-28');
+    await s.getByText('Kvitto, öppet köp och garanti').click();
+    const c = page.waitForEvent('filechooser');
+    await s.getByRole('button', { name: 'Lägg till kvitto' }).click();
+    await (await c).setFiles(new URL('./receipt.jpg', import.meta.url).pathname);
+    await s.locator('.photos img').waitFor();
+    await s.getByText('30 dagars öppet köp').click(); await s.getByText('3 års reklamationsrätt').click();
+    assert.equal(await s.getByLabel('Öppet köp till').inputValue(), '2026-12-28'); assert.equal(await s.getByLabel('Garanti till').inputValue(), '2029-11-28');
+    await s.getByRole('button', { name: 'Lägg till utgift' }).click();
+    await has(page.locator('main'), 'Öppet köp går ut mån 28 dec');
+    await page.reload(); await go(page, 'mer/kvitton');
+    await has(page.locator('main'), 'Går att lämna tillbaka Electrokit Öppet köp till mån 28 dec, 3 dagar kvar');
+    await page.locator('.txn').first().click(); await sheet(page).locator('.photos img').waitFor();
+  }],
+
+  ['the month explains itself and can be swiped', async ({ page, url }) => {
+    await demo(page, url);
+    const left = (await txt(page.locator('.tear b').first())).replace(' kr', '');
+    await page.locator('.tear').click();
+    await has(sheet(page), 'Räkningar, din del'); await has(sheet(page).locator('.sumup-total'), left.slice(0, 4));
+    await page.keyboard.press('Escape');
+    const swipe = (from, to) => page.evaluate(([a, b]) => { const el = document.querySelector('.envelope'), t = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 200 })]; el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, changedTouches: t(a), touches: t(a) })); el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: t(b) })); }, [from, to]);
+    await swipe(300, 120); await has(page.locator('.monthnav'), 'Januari 2027');
+    await swipe(120, 300); await swipe(120, 300); await has(page.locator('.monthnav'), 'November');
+    await swipe(10, 300); await has(page.locator('.monthnav'), 'November');
+  }, { only: 'chromium' }],
+
   ['the code lock keeps others out and lets the owner in', async ({ page, url }) => {
     await page.goto(url);
     await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
@@ -477,7 +508,7 @@ export const tests = [
 
   ['every screen fits a narrow phone and every control has a name', async ({ page, url }) => {
     await demo(page, url);
-    for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/installningar']) {
+    for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/kvitton', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/installningar']) {
       await go(page, r);
       const bad = await page.evaluate(() => {
         const out = [];

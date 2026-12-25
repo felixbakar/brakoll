@@ -58,7 +58,7 @@ export function readTxn(v: unknown): Txn | null {
   if (!r || !idOk(r.id) || !isISO(r.date)) return null;
   const amount = int(r.amount, 0, 0);
   if (!amount) return null;
-  return { ...(r as object), ...base(r), date: r.date, amount, kind: r.kind === 'income' ? 'income' : 'expense', category: str(r.category, 'ovrigt'), text: str(r.text), hash: typeof r.hash === 'string' ? r.hash : null };
+  return { ...(r as object), ...base(r), date: r.date, amount, kind: r.kind === 'income' ? 'income' : 'expense', category: str(r.category, 'ovrigt'), text: str(r.text), hash: typeof r.hash === 'string' ? r.hash : null, files: Array.isArray(r.files) ? r.files.filter(idOk) : [], returnBy: iso(r.returnBy), warrantyUntil: iso(r.warrantyUntil) };
 }
 
 export function readBudget(v: unknown): Budget | null {

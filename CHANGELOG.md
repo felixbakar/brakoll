@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 1.6.0 – 2026-12-25
+
+- Tap the lower part of the slip to see how the month adds up, line by line.
+- Swipe the slip sideways to change month.
+- Receipts on purchases, with return date and warranty. The app warns before they run out, and everything is collected under Receipts and warranties.
+
 ## 1.5.0 – 2026-12-25
 
 - Shared bills know who pays the invoice. When the other person does, only my part is shown, as a payment to them, and the page for shared bills nets what both owe.

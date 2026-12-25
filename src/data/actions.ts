@@ -103,17 +103,20 @@ export function knownHashes(): Set<string> {
 }
 
 /** Photos are scaled down before saving: a receipt must be readable, not huge. */
-export async function addPhoto(o: Occ, file: File): Promise<void> {
+export async function storePhoto(file: File): Promise<string | null> {
   try {
-    const bytes = file.type === 'application/pdf' ? await file.arrayBuffer() : await shrink(file);
-    const id = newId();
-    await db.write([{ store: 'files', value: { id, name: file.name, type: file.type === 'application/pdf' ? file.type : 'image/jpeg', bytes, createdAt: Date.now() } as db.StoredFile }]);
-    const cur = getState().recs.get(o.id);
-    await editOcc(o, { files: [...(cur?.files ?? []), id] }, 'Bilden är sparad');
+    const pdf = file.type === 'application/pdf', bytes = pdf ? await file.arrayBuffer() : await shrink(file), id = newId();
+    await db.write([{ store: 'files', value: { id, name: file.name, type: pdf ? file.type : 'image/jpeg', bytes, createdAt: Date.now() } as db.StoredFile }]);
+    return id;
   } catch (e) {
     console.error('photo failed', e);
     toast('Bilden kunde inte läsas. Prova en skärmdump av den i stället.', { tone: 'bad' });
+    return null;
   }
+}
+export async function addPhoto(o: Occ, file: File): Promise<void> {
+  const id = await storePhoto(file);
+  if (id) await editOcc(o, { files: [...(getState().recs.get(o.id)?.files ?? []), id] }, 'Bilden är sparad');
 }
 
 async function shrink(file: File): Promise<ArrayBuffer> {
