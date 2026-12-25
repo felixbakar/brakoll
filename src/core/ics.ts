@@ -22,7 +22,7 @@ function fold(line: string): string {
 
 const compact = (d: ISO) => d.replace(/-/g, '');
 
-interface Entry { uid: string; day: ISO; title: string; info: string; name: string; rule?: string }
+interface Entry { uid: string; day: ISO; title: string; info: string; alarm: string; rule?: string }
 
 function file(list: Entry[], remindDays: number, stamp: number): string {
   const at = new Date(stamp).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
@@ -30,7 +30,7 @@ function file(list: Entry[], remindDays: number, stamp: number): string {
   for (const e of list) {
     lines.push('BEGIN:VEVENT', `UID:${e.uid}@brakoll`, `DTSTAMP:${at}`, `DTSTART;VALUE=DATE:${compact(e.day)}`, `DTEND;VALUE=DATE:${compact(addDays(e.day, 1))}`, ...(e.rule ? [`RRULE:${e.rule}`] : []),
       `SUMMARY:${esc(e.title)}`, `DESCRIPTION:${esc(e.info)}`, 'TRANSP:TRANSPARENT',
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`${e.name} ska betalas`)}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.alarm)}`,
       // All-day events start at midnight, so nine hours later is 09:00 the same day.
       `TRIGGER:${remindDays <= 0 ? 'PT9H' : `-P${remindDays - 1}DT15H`}`, 'END:VALARM', 'END:VEVENT');
   }
@@ -41,9 +41,14 @@ function file(list: Entry[], remindDays: number, stamp: number): string {
 /** A calendar file with one all-day event per due date and a reminder at 09:00. */
 export function toIcs(list: Occ[], remindDays: number, stamp: number): string {
   return file(list.map((o) => ({
-    uid: o.id.replace(/\|/g, '-'), day: o.payBy, title: `Betala ${o.bill.name}: ${formatKr(o.left)}`, name: o.bill.name,
+    uid: o.id.replace(/\|/g, '-'), day: o.payBy, title: `Betala ${o.bill.name}: ${formatKr(o.left)}`, alarm: `${o.bill.name} ska betalas`,
     info: [`Förfaller ${o.due}`, o.bill.giro && `Giro: ${o.bill.giro}`, o.bill.ocr && `OCR: ${o.bill.ocr}`].filter(Boolean).join('\n'),
   })), remindDays, stamp);
+}
+
+/** The last free day of a trial, with a reminder the day before. */
+export function trialIcs(b: Pick<Bill, 'id' | 'name'>, day: ISO, price: string, stamp: number): string {
+  return file([{ uid: `${b.id}-prova`, day, title: `Sista dagen gratis: ${b.name}`, info: `Sedan kostar det ${price}. Säg upp i dag om du inte vill ha kvar det.`, alarm: `Säg upp ${b.name} om du inte vill ha kvar det` }], 1, stamp);
 }
 
 /** The rhythm of a bill in calendar language. The 31st becomes the last day in shorter months, like in the app. */
@@ -59,7 +64,7 @@ export function repeatRule(term: Term, end?: ISO | null): string | undefined {
 /** One event per bill that goes on by itself, so that the calendar only has to be filled once. */
 export function toRepeatingIcs(list: { bill: Bill; term: Term; next: ISO }[], remindDays: number, stamp: number): string {
   return file(list.map(({ bill, term, next }) => ({
-    uid: `${bill.id}-tills-vidare`, day: next, title: `Betala ${bill.name}`, name: bill.name, rule: repeatRule(term, bill.end),
+    uid: `${bill.id}-tills-vidare`, day: next, title: `Betala ${bill.name}`, alarm: `${bill.name} ska betalas`, rule: repeatRule(term, bill.end),
     info: ['Belopp och betalningsuppgifter finns i Bra koll.', bill.giro && `Giro: ${bill.giro}`].filter(Boolean).join('\n'),
   })), remindDays, stamp);
 }

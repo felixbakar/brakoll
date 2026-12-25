@@ -336,6 +336,16 @@ export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Ins
         out.push({ id: 'spike-' + b.id, tone: 'warn', title: `${b.name} var högre än vanligt`, body: `${t.kr(last.amount)} mot ${t.kr(Math.round(avg / 100) * 100)} i snitt.`, go: 'bill/' + b.id });
       }
     }
+    const soon = b.terms.findIndex((x) => x.start > today && diffDays(today, x.start) <= 45);
+    if (soon > 0 && b.terms[soon].amount !== b.terms[soon - 1].amount) {
+      const was = cashPart(b, b.terms[soon - 1].amount), will = cashPart(b, b.terms[soon].amount), up = will > was, times = timesPerYear(b.terms[soon].unit, b.terms[soon].every);
+      out.push({ id: 'soon-' + b.id, tone: up ? 'warn' : 'good', title: `${b.name} ${up ? 'höjs' : 'sänks'} ${t.date(b.terms[soon].start)}`, body: `Från ${t.kr(was)} till ${t.kr(will)}. Det blir ${t.kr(Math.round(Math.abs(will - was) * times / 100) * 100)} ${up ? 'mer' : 'mindre'} per år.${up && b.subscription ? ' Säg upp innan dess om du inte vill betala det.' : ''}`, go: 'bill/' + b.id });
+    }
+    // The last week has its own question at the top of the start page.
+    if (b.trial && diffDays(today, b.trial) > 7 && !(b.end && b.end <= b.trial)) {
+      const term = currentTerm(b, addDays(b.trial, 1));
+      out.push({ id: 'trial-' + b.id, tone: 'info', title: `${b.name} är gratis till ${t.date(b.trial)}`, body: `Sedan kostar det ${t.kr(cashPart(b, term.amount))}. Säg upp innan dess om du inte vill ha kvar det.`, go: 'bill/' + b.id });
+    }
     const guess = recsOf(recs, b.id).filter((r) => r.approx && r.status === 'paid').sort((x, y) => y.nominal.localeCompare(x.nominal))[0];
     if (guess && diffDays(guess.nominal, today) < 60) {
       out.push({ id: 'approx-' + guess.id, tone: 'info', title: `Vad drogs för ${b.name}?`, body: `Appen räknar med ${t.kr(guess.amount ?? 0)} ${t.date(guess.paidOn ?? guess.nominal)}. Skriv in rätt belopp när du vet.`, go: 'bill/' + b.id });

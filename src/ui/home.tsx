@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isAutomatic, occurrences, overdue } from '../core/bills.ts';
-import { addDays, addMonthKey, formatDate, monthName, relative, type MonthKey } from '../core/dates.ts';
+import { addDays, addMonthKey, diffDays, formatDate, monthName, relative, type MonthKey } from '../core/dates.ts';
 import { forecast, insights, summarize, type Insight } from '../core/economy.ts';
 import { formatKr, formatKrRounded } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
@@ -15,6 +15,7 @@ import { InstallTip } from './install.tsx';
 import { RestoreSheet, backupAge } from './backup.tsx';
 import { OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
 import { SearchSheet } from './search.tsx';
+import { inTrial, TrialNote } from './trial.tsx';
 import { Button, CategoryIcon, cx, IconButton, Page, Section, Sheet, Tile } from './parts.tsx';
 import { BillRing } from './rings.tsx';
 import { TxnForm } from './txn.tsx';
@@ -126,6 +127,7 @@ export function HomePage() {
 
       <InstallTip />
       {payday && key === now && <button type="button" className="tip" onClick={() => go('mer/lonedag')}><Icon name="coins" /><span>Lönen har kommit. <b>Se planen</b></span></button>}
+      {key === now && data.bills.filter((b) => inTrial(b, today) && diffDays(today, b.trial!) <= 7).map((b) => <TrialNote key={b.id} b={b} />)}
       {ready && key === now && <button type="button" className="tip" onClick={() => openReport(ready)}><Icon name="chart" /><span>Så gick {monthName(ready, today)}. <b>Se rapporten</b></span></button>}
 
       {late.length > 0 && <Section title={late.length === 1 ? 'Försenad räkning' : `${late.length} försenade räkningar`} aside={formatKr(sumOf(late))} tone="bad"><OccList list={late} /></Section>}

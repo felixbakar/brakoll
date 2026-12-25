@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { cashPart, currentTerm, nextOpen, occurrences, yearlyCost } from '../core/bills.ts';
-import { allCategories, categoryColor, categoryOf, INCOME_IDS } from '../core/categories.ts';
+import { allCategories, CATEGORIES, categoryColor, categoryOf, INCOME_IDS } from '../core/categories.ts';
 import { addMonths, diffDays, formatDate, isISO, monthName, nextWithDay } from '../core/dates.ts';
 import { billAccount, findUnlisted, goalSaved, loanLeft, mineOf, openDebts, type Debt, summarize } from '../core/economy.ts';
 import { inCalendar, toIcs, toRepeatingIcs, type Lasting } from '../core/ics.ts';
@@ -24,6 +24,7 @@ import { CancelSheet } from './cancel.tsx';
 import { askForMoney, SwishButton } from './swish.tsx';
 import { Gauge } from './rings.tsx';
 import { sendBills } from './share.tsx';
+import { inTrial, TrialDecide, trialLine, TrialSheet } from './trial.tsx';
 import { Icon } from './icons.tsx';
 
 export function MorePage() {
@@ -79,11 +80,13 @@ export function SubsPage() {
   const found = useMemo(() => findUnlisted(data, today), [data, today]);
   const [cut, setCut] = useState<Set<string>>(new Set());
   const picked = subs.filter((b) => cut.has(b.id)), saving = picked.reduce((s, b) => s + yearlyCost(b, today), 0), bound = picked.filter((b) => b.bindingUntil && b.bindingUntil > today);
+  const free = subs.filter((b) => inTrial(b, today)).sort((a, b) => a.trial!.localeCompare(b.trial!));
   const binding = subs.filter((b) => b.bindingUntil && b.bindingUntil >= today).sort((a, b) => a.bindingUntil!.localeCompare(b.bindingUntil!));
   return (
     <Page title="Abonnemang" backTo="mer">
       {subs.length ? <>
         <div className="tiles"><div className="tile"><small>Per år</small><b className="num">{formatKrRounded(total)}</b></div><div className="tile"><small>Per månad</small><b className="num">{formatKrRounded(total / 12)}</b></div></div>
+        {free.length > 0 && <Section title="Gratis just nu"><ul className="occs">{free.map((b) => <li key={b.id}><button type="button" className="txn" onClick={() => openSheet(<TrialDecide b={b} />)}><CategoryIcon id={b.category} /><span className="occ-text"><b>{b.name}</b><small>{trialLine(b, today)}</small></span><Icon name="right" size={18} /></button></li>)}</ul></Section>}
         <Section title="Vad kan du vara utan?"><p className="sheet-text">Bocka i det du funderar på att säga upp.</p>
           <ul className="occs">{subs.map((b) => { const on = cut.has(b.id), t = currentTerm(b, today); return <li key={b.id} className={cx('occ', on && 'occ-cut')}>
             <button type="button" className="occ-main" onClick={() => go('rakning/' + b.id)}><CategoryIcon id={b.category} /><span className="occ-text"><b>{b.name}</b><small>{formatKr(cashPart(b, t.amount))} {describeRule(t.unit, t.every).toLowerCase()}</small></span><span className="occ-sum"><b className="num">{formatKrRounded(yearlyCost(b, today))}</b><small>per år</small></span></button>
@@ -93,6 +96,7 @@ export function SubsPage() {
         </Section>
         {binding.length > 0 && <Section title="Bindningstid">{<ul className="occs">{binding.map((b) => { const last = addMonths(b.bindingUntil!, -(b.noticeMonths ?? 0)); return <li key={b.id} className="plainrow"><b>{b.name}</b><small>Bunden till {formatDate(b.bindingUntil!, today)}{b.noticeMonths ? (last >= today ? `. Säg upp senast ${formatDate(last, today)} om du vill byta då.` : `. Uppsägningstiden på ${b.noticeMonths} mån går förbi bindningstiden.`) : '.'}</small></li>; })}</ul>}</Section>}
       </> : <Empty icon="repeat" title="Inga abonnemang markerade" text="Slå på Abonnemang när du ändrar en räkning, så ser du här vad de kostar per år." />}
+      <Button full icon="gift" onClick={() => openSheet(<TrialSheet />)}>Lägg till en gratisperiod</Button>
       <RecurringList list={found} />
       {others.length > 0 && <Section title="Är det här abonnemang?"><ul className="occs">{others.map((b) => <li key={b.id}><button type="button" className="txn" onClick={() => void patchBill(b, { subscription: true }, `${b.name} är markerad som abonnemang`)}><Icon name="plus" /><span className="occ-text"><b>{b.name}</b><small>Tryck för att lägga till</small></span></button></li>)}</ul></Section>}
     </Page>
@@ -121,6 +125,8 @@ function SuggestSheet({ list }: { list: { id: string; usual: number }[] }) {
   );
 }
 
+const CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id));
+
 export function BudgetPage() {
   const { data, recs, today } = useApp();
   const key = periodOf(today, data.settings.periodDay), sum = summarize(data, recs, key, today);
@@ -131,7 +137,10 @@ export function BudgetPage() {
   }
   const cats = allCategories(data.settings.categories).filter((c) => !INCOME_IDS.has(c.id));
   const limit = (id: string) => data.budgets.find((b) => b.id === id && !b.deletedAt)?.amount ?? 0;
-  const withB = cats.filter((c) => limit(c.id)), without = cats.filter((c) => !limit(c.id));
+  const withB = cats.filter((c) => limit(c.id));
+  // What people buy day to day comes first. Rent and electricity are bills, and seldom need a limit.
+  const DAILY = ['mat', 'noje', 'transport', 'klader', 'halsa', 'hem', 'husdjur', 'teknik'], place = (id: string) => (DAILY.includes(id) ? DAILY.indexOf(id) : CATEGORY_IDS.has(id) ? 20 : 10);
+  const without = cats.filter((c) => !limit(c.id)).sort((x, y) => (used.get(y.id) ?? 0) + (before.get(y.id) ?? 0) - (used.get(x.id) ?? 0) - (before.get(x.id) ?? 0) || place(x.id) - place(y.id));
   const tips = suggestBudgets(data, today).filter((x) => !limit(x.id) && x.id !== 'ovrigt');
   const total = withB.reduce((s, c) => s + limit(c.id), 0), spent = withB.reduce((s, c) => s + (used.get(c.id) ?? 0), 0);
   const day = diffDays(sum.from, today) + 1, days = diffDays(sum.from, sum.to) + 1;

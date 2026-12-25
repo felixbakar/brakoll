@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 2.11.0 – 2026-12-25
+
+- Free trials: say what it is, until when it is free and what it costs after that. The app counts the days, puts a reminder in the calendar and asks "keep it or cancel?" during the last week.
+- A price that is known to change can be entered in advance, such as a rent increase from 1 February or a campaign price that ends. Forecast, months and yearly cost follow, and the app says so before it happens.
+- The budget page lists everyday categories first, and the ones used most at the top.
+
 ## 2.10.0 – 2026-12-25
 
 - The search answers questions: "mat i november", "obetalda", "över 500 kr i höst", "när betalade jag hyran", "Willys i år". It shows the sum, the average per month and a chart, and tapping a month asks about that month.

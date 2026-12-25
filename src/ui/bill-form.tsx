@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { isAutomatic, lastHandled, nextOpen } from '../core/bills.ts';
+import { editTerm, isAutomatic, lastHandled } from '../core/bills.ts';
 import { allCategories, guessCategory, INCOME_IDS } from '../core/categories.ts';
 import { addDays, formatDate, isISO, isLastOfMonth } from '../core/dates.ts';
 import { formatKr } from '../core/money.ts';
@@ -21,9 +21,9 @@ const RULES: [string, string][] = [['month:1', 'Varje månad'], ['month:2', 'Var
 export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; kind?: 'bill' | 'income'; draft?: Partial<ParsedBill>; file?: File }) {
   const { data, recs, today } = useApp();
   const income = (bill?.kind ?? kind) === 'income';
-  const term = bill ? bill.terms[bill.terms.length - 1] : null;
+  const [edit] = useState(() => (bill ? editTerm(bill, recs, today) : null)), term = edit?.term ?? null;
   // Changes always apply from the first date that is not already handled.
-  const [startDue] = useState(() => (bill ? (term!.unit === 'once' ? term!.start : nextOpen(bill, recs, today)?.nominal ?? term!.start) : draft?.due ?? ''));
+  const [startDue] = useState(() => edit?.next ?? draft?.due ?? '');
   const [name, setName] = useState(bill?.name ?? draft?.name ?? '');
   const amount = useAmount(term?.amount ?? draft?.amount ?? null);
   const [due, setDue] = useState<string>(startDue);
@@ -44,7 +44,9 @@ export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; ki
   const [notice, setNotice] = useState(bill?.noticeMonths ? String(bill.noticeMonths) : '');
   const [end, setEnd] = useState<string>(bill?.end ?? '');
   const [note, setNote] = useState(bill?.note ?? '');
-  const [more, setMore] = useState(!!(bill && (bill.giro || bill.ocr || bill.share < 100 || bill.subscription || bill.end || bill.note)) || !!(draft?.giro || draft?.ocr));
+  const [changes, setChanges] = useState(!!edit?.later), [from, setFrom] = useState<string>(edit?.later?.start ?? ''), then = useAmount(edit?.later?.amount ?? null);
+  const [trial, setTrial] = useState<string>(bill?.trial ?? '');
+  const [more, setMore] = useState(!!(bill && (bill.giro || bill.ocr || bill.share < 100 || bill.subscription || bill.end || bill.note || edit?.later)) || !!(draft?.giro || draft?.ocr));
   const [tried, setTried] = useState(false);
   const touched = useRef(false);
   const pickedCategory = useRef(!!bill || !!draft?.category);
@@ -64,6 +66,8 @@ export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; ki
     amount: amount.value === null ? 'Skriv ett belopp, till exempel 749,50' : amount.value < 0 ? 'Beloppet kan inte vara negativt' : amount.value === 0 && !variable ? 'Skriv ett belopp' : null,
     due: !isISO(due) ? 'Välj ett datum' : null,
     share: shared && !(Number(share) >= 0 && Number(share) <= 100) ? 'Skriv 0 till 100' : null,
+    from: changes && unit !== 'once' && (!isISO(from) || (isISO(due) && from <= due)) ? 'Välj ett datum efter nästa förfallodag' : null,
+    then: changes && unit !== 'once' && (then.value === null || then.value <= 0) ? 'Skriv det nya beloppet' : null,
     end: end && isISO(due) && end < due ? 'Slutdagen är före nästa förfallodag' : null,
   };
   const bad = Object.values(errors).some(Boolean);
@@ -78,7 +82,7 @@ export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; ki
   const submit = () => {
     setTried(true);
     if (bad) {
-      if (errors.share || errors.end) setMore(true);
+      if (errors.share || errors.end || errors.from || errors.then) setMore(true);
       requestAnimationFrame(() => document.querySelector<HTMLElement>('dialog[open] .field-bad input')?.focus());
       return;
     }
@@ -92,9 +96,9 @@ export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; ki
     void saveBill({
       kind: income ? 'income' : 'bill', name: name.trim(), category: category || (income ? 'lon' : 'ovrigt'), method: income ? 'autogiro' : method,
       autoMark: income || isAutomatic({ kind: 'bill', method }) || method === 'efaktura' ? autoMark : false, variable, giro: method === 'swish' ? (swishNumber(giro) ? formatSwish(swishNumber(giro)!) : giro.trim()) : giroInfo && giroInfo.kind !== 'other' ? giroInfo.formatted : giro.trim(), ocr: ocr.trim(),
-      share: shared ? Math.round(Number(share)) : 100, shareWith: shared ? shareWith.trim() : '', payer: shared ? payer : 'me', subscription, bindingUntil: isISO(binding) ? binding : null, noticeMonths: notice && Number(notice) >= 0 ? Math.round(Number(notice)) : null,
+      share: shared ? Math.round(Number(share)) : 100, shareWith: shared ? shareWith.trim() : '', payer: shared ? payer : 'me', subscription, bindingUntil: isISO(binding) ? binding : null, noticeMonths: notice && Number(notice) >= 0 ? Math.round(Number(notice)) : null, trial: subscription && isISO(trial) ? trial : null,
       end: isISO(end) ? end : null, note: note.trim(), paused: bill?.paused ?? false,
-    }, next, bill ?? null, file);
+    }, next, bill ?? null, file, changes && unit !== 'once' ? { from, amount: then.value! } : null);
   };
 
   const cats = allCategories(data.settings.categories).filter((c) => INCOME_IDS.has(c.id) === income);
@@ -122,7 +126,10 @@ export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; ki
             {shared && <SelectField label="Vem betalar räkningen?" value={payer} onChange={track((v: string) => setPayer(v as 'me' | 'other'))} options={[['me', 'Jag'], ['other', shareWith.trim() || 'Den andra']]} hint={payer === 'other' ? `Appen visar bara din del, som du ska betala till ${shareWith.trim() || 'den andra'}.` : `Appen håller reda på vad ${shareWith.trim() || 'den andra'} ska betala tillbaka.`} />}
             <Toggle label="Abonnemang" hint="Visas under Abonnemang med kostnad per år." value={subscription} onChange={track(setSubscription)} />
             {subscription && <div className="pair"><DateField label="Bindningstid till" value={binding} onChange={track(setBinding)} /><TextField label="Uppsägning, månader" value={notice} onChange={track(setNotice)} inputMode="numeric" /></div>}
+            {subscription && <DateField label="Gratis till och med" value={trial} onChange={track((v: string) => { setTrial(v); if (isISO(v) && !due) setDue(addDays(v, 1)); })} hint="Prova på-tid. Appen säger till innan det börjar kosta." />}
           </>}
+          {unit !== 'once' && <Toggle label={income ? 'Beloppet ändras längre fram' : 'Priset ändras längre fram'} hint={income ? 'Till exempel när lönen höjs.' : 'Till exempel när hyran höjs eller kampanjen tar slut.'} value={changes} onChange={track(setChanges)} />}
+          {unit !== 'once' && changes && <div className="pair"><DateField label="Från och med" value={from} onChange={track(setFrom)} error={show('from')} /><AmountField label="Nytt belopp" value={then.text} onChange={track(then.setText)} error={show('then')} /></div>}
           <DateField label="Sista gången (om den tar slut)" value={end} onChange={track(setEnd)} error={errors.end} hint={!end && isISO(due) ? 'Lämna tomt om den fortsätter.' : undefined} />
           <AreaField label="Anteckning" value={note} onChange={track(setNote)} rows={2} />
         </div>

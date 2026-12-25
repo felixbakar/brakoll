@@ -16,6 +16,7 @@ import { MonthNav } from './home.tsx';
 import { METHOD_NAMES, occKr, OccList, PayRound, sumOf } from './occ.tsx';
 import { Button, CategoryIcon, Confirm, cx, Empty, IconButton, Page, Section, Segments } from './parts.tsx';
 import { sendBills } from './share.tsx';
+import { TrialNote } from './trial.tsx';
 import { SearchSheet } from './search.tsx';
 import { back, go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
@@ -144,6 +145,7 @@ export function BillPage({ id }: { id: string }) {
     ...(loan ? [['Kvar på lånet', formatKrRounded(loanLeft(loan, data, recs, today))] as [string, string]] : []),
     ['Upprepas', describeRule(t.unit, t.every)],
     ...(income || b.payer === 'other' ? [] : [['Betalas', METHOD_NAMES[b.method] + (b.autoMark && isAutomatic(b) ? ', bockas av automatiskt' : '')] as [string, string]]),
+    ...b.terms.filter((x) => x.start > (next?.nominal ?? today)).map((x): [string, string] => [income ? 'Nytt belopp' : 'Nytt pris', `${formatKr(cashPart(b, x.amount))} från ${formatDate(x.start, today)}`]),
     ['Kategori', categoryOf(b.category, data.settings.categories).name],
     ...(b.share < 100 ? [['Delas', b.payer === 'other' ? `${b.shareWith || 'Den andra'} betalar, din del är ${b.share} %` : `Du betalar, din del är ${b.share} %`] as [string, string]] : []),
     ...(b.bindingUntil ? [['Bindningstid', `Till ${formatDate(b.bindingUntil, today)}${b.noticeMonths ? `, uppsägning ${b.noticeMonths} mån` : ''}`] as [string, string]] : []),
@@ -157,6 +159,7 @@ export function BillPage({ id }: { id: string }) {
         <div className="tile"><small>{b.variable ? 'Senast' : b.payer === 'other' ? 'Din del' : 'Pris'}</small><b className="num">{formatKr(b.variable && last ? last.amount : cashPart(b, t.amount))}</b></div>
         {times > 0 && <div className="tile"><small>{b.variable && paidYear.length ? 'Senaste 12 mån' : 'Per år'}</small><b className="num">{formatKrRounded(b.variable && paidYear.length ? sumOf(paidYear) : yearlyCost(b, today))}</b></div>}
       </div>
+      <TrialNote b={b} />
       {b.paused && <p className="note"><Icon name="pause" size={18} />Pausad. Räkningen syns inte i månaderna förrän du startar den igen.</p>}
       {next && !b.paused && <Section title={income ? 'Nästa gång' : next.status === 'overdue' ? 'Försenad' : 'Nästa räkning'} tone={next.status === 'overdue' ? 'bad' : undefined}><OccList list={[next]} /></Section>}
       {hist.length >= 2 && <Section title="Pris över tid" aside={last.amount !== first.amount ? `${last.amount > first.amount ? '+' : ''}${formatKr(last.amount - first.amount)} sedan ${formatDate(first.date, today)}` : 'Oförändrat'}><PriceChart data={hist} />{yoy && <p className="aside-line">{cap(monthName(yoy.now.date.slice(0, 7)))}: <span className="num">{formatKr(yoy.now.amount)}</span>. Samma månad året innan: <span className="num">{formatKr(yoy.then.amount)}</span>{yoy.then.amount !== yoy.now.amount && `, ${Math.abs(Math.round((yoy.now.amount / yoy.then.amount - 1) * 100))} % ${yoy.now.amount > yoy.then.amount ? 'mer' : 'mindre'} nu`}.</p>}</Section>}

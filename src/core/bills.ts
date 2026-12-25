@@ -203,6 +203,31 @@ export function applyTerm(bill: Bill, next: Term, handledUpTo: ISO | null): Term
   return next.start > handledUpTo! ? [...closed, { ...next, until: null }] : [...kept.slice(0, -1), { ...next, until: null }];
 }
 
+/** The price and rhythm that a change in the form is about, and the one already known to take over after it. */
+export function editTerm(bill: Bill, recs: RecMap, today: ISO): { term: Term; later: Term | null; next: ISO } {
+  const last = bill.terms[bill.terms.length - 1], next = last.unit === 'once' ? last.start : nextOpen(bill, recs, today)?.nominal ?? last.start;
+  const term = last.unit === 'once' ? last : currentTerm(bill, next);
+  return { term, later: bill.terms[bill.terms.indexOf(term) + 1] ?? null, next };
+}
+
+/** Lets another price take over from the first due date on or after a day, in the same rhythm. */
+export function withLater(terms: Term[], later: { from: ISO; amount: Ore } | null): Term[] {
+  const base = { ...terms[terms.length - 1], until: null }, rest = terms.slice(0, -1);
+  if (!later || base.unit === 'once') return [...rest, base];
+  if (later.from <= base.start) return [...rest, { ...base, amount: later.amount }];
+  const start = termDates(base, later.from, base.unit === 'week' ? addDays(later.from, 7 * base.every + 7) : addMonths(later.from, base.every + 1))[0];
+  const day = base.unit === 'month' && !base.eom ? base.day ?? (start.slice(8) === base.start.slice(8) ? null : Number(base.start.slice(8))) : null;
+  return [...rest, { ...base, until: addDays(start, -1) }, { ...base, start, day, amount: later.amount }];
+}
+
+/** Everything a saved form means for the price list. What is paid, and what was not touched, stays as it is. */
+export function editTerms(bill: Bill, recs: RecMap, today: ISO, next: Term, later: { from: ISO; amount: Ore } | null): Term[] {
+  const old = editTerm(bill, recs, today), same = sameTerm(old.term, next);
+  if (same && (later ? !!old.later && old.later.start === later.from && old.later.amount === later.amount : !old.later)) return bill.terms;
+  const cut = bill.terms.slice(0, bill.terms.indexOf(old.term) + 1);
+  return withLater(same ? cut : applyTerm({ ...bill, terms: cut }, next, lastHandled(bill, recs)), later);
+}
+
 export function sameTerm(a: Term, b: Term): boolean {
   return a.start === b.start && a.unit === b.unit && a.every === b.every && !!a.eom === !!b.eom && (a.day ?? null) === (b.day ?? null) && a.amount === b.amount;
 }

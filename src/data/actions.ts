@@ -1,4 +1,4 @@
-import { applyTerm, lastHandled, occId, sameTerm, toAutoSettle, type Occ } from '../core/bills.ts';
+import { editTerms, occId, toAutoSettle, withLater, type Occ } from '../core/bills.ts';
 import { addDays, type ISO } from '../core/dates.ts';
 import type { Buy } from '../core/parse-buy.ts';
 import type { ParsedBill } from '../core/parse-bill.ts';
@@ -63,16 +63,14 @@ export function autoSettle() {
   if (bills.length) toast(bills.length === 1 ? `${bills[0].bill.name} drogs och är markerad som betald` : `${bills.length} autogiron drogs och är markerade som betalda`);
 }
 
-export async function saveBill(draft: Omit<Bill, keyof Entity | 'terms'>, term: Term, existing: Bill | null, file?: File) {
+export async function saveBill(draft: Omit<Bill, keyof Entity | 'terms'>, term: Term, existing: Bill | null, file?: File, later: { from: ISO; amount: number } | null = null) {
   if (!existing) {
-    const bill = fresh({ ...draft, terms: [term] }) as Bill, changes: Change[] = [{ table: 'bills', value: bill }];
+    const bill = fresh({ ...draft, terms: withLater([term], later) }) as Bill, changes: Change[] = [{ table: 'bills', value: bill }];
     const id = file ? await storePhoto(file) : null, nominal = termDates(term, term.start, addDays(term.start, 40))[0];
     if (id && nominal) changes.push({ table: 'recs', value: fresh({ billId: bill.id, nominal, files: [id] }, occId(bill.id, nominal)) as Rec });
     return commit(changes, `${draft.name} tillagd`);
   }
-  const handled = lastHandled(existing, getState().recs);
-  const last = existing.terms[existing.terms.length - 1];
-  const terms = sameTerm(last, term) ? existing.terms : applyTerm(existing, term, handled);
+  const { recs, today } = getState(), terms = editTerms(existing, recs, today, term, later);
   return commit([{ table: 'bills', value: { ...existing, ...draft, terms } }], `${draft.name} sparad`);
 }
 /** Puts what an invoice says on a due date that is already there: amount, day, OCR and the file itself. */

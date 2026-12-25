@@ -53,6 +53,8 @@ export interface Bill extends Entity {
   subscription: boolean;
   bindingUntil?: ISO | null;
   noticeMonths?: number | null;
+  /** Last free day of a trial. Cleared when the user decides to keep it. */
+  trial?: ISO | null;
   note: string;
 }
 

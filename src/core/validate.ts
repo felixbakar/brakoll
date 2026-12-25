@@ -40,7 +40,7 @@ export function readBill(v: unknown): Bill | null {
     ...(r as object), ...base(r), kind, name: str(r.name).trim() || 'Namnlös', category: str(r.category, kind === 'income' ? 'lon' : 'ovrigt'),
     method: METHODS.includes(r.method as Method) ? (r.method as Method) : 'manual', terms, end: iso(r.end), paused: bool(r.paused),
     giro: str(r.giro), ocr: str(r.ocr), autoMark: bool(r.autoMark), variable: bool(r.variable), share: int(r.share, 100, 0, 100), shareWith: str(r.shareWith), payer: r.payer === 'other' && int(r.share, 100, 0, 100) < 100 ? 'other' : 'me',
-    subscription: bool(r.subscription), bindingUntil: iso(r.bindingUntil), noticeMonths: typeof r.noticeMonths === 'number' ? int(r.noticeMonths, 0, 0, 60) : null, note: str(r.note),
+    subscription: bool(r.subscription), bindingUntil: iso(r.bindingUntil), noticeMonths: typeof r.noticeMonths === 'number' ? int(r.noticeMonths, 0, 0, 60) : null, trial: iso(r.trial), note: str(r.note),
   };
 }
 

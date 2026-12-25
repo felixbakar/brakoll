@@ -222,6 +222,28 @@ export const tests = [
     await sheet(page).getByRole('searchbox').fill('hyr'); await has(sheet(page), 'Hyra');
   }],
 
+  ['a free trial asks before it starts to cost', async ({ page, url, tmp }) => {
+    const { readFileSync } = await import('node:fs'), main = page.locator('main'), s = sheet(page);
+    await page.goto(url); await go(page, 'mer/abonnemang'); await main.getByRole('button', { name: 'Lägg till en gratisperiod' }).click();
+    await s.getByRole('button', { name: 'Lägg till', exact: true }).click(); await has(s, 'Skriv vad det kostar sedan');
+    await s.getByLabel('Vad provar du?').fill('Netflix'); await s.getByLabel('Gratis till och med').fill('2026-12-29'); await has(s, 'Börjar kosta ons 30 dec'); await s.getByLabel('Kostar sedan').fill('149');
+    const dl = page.waitForEvent('download'); await s.getByRole('button', { name: 'Lägg till', exact: true }).click(); const f = tmp() + '/t.ics'; await (await dl).saveAs(f); assert.match(readFileSync(f, 'utf8'), /DTSTART;VALUE=DATE:20261229/);
+    await has(main, 'Gratis just nu'); await has(main, 'Netflix 4 dagar kvar, sedan 149 kr varje månad');
+    await go(page, 'hem'); await main.getByRole('button', { name: /Netflix börjar kosta/ }).click(); await has(s, 'Behålla Netflix?'); await has(s, '1 788 kr om året');
+    await s.getByRole('button', { name: 'Behåll den' }).click(); await has(page.locator('.toast'), 'Du behåller Netflix'); assert.equal(await main.getByText('börjar kosta').count(), 0);
+    await page.locator('.toast').getByRole('button', { name: 'Ångra' }).click(); await main.getByRole('button', { name: /Netflix börjar kosta/ }).click(); await s.getByRole('button', { name: 'Jag har sagt upp den' }).click();
+    await go(page, 'mer/abonnemang'); await has(main, 'Inga abonnemang markerade');
+  }],
+
+  ['a price that changes later is entered once', async ({ page, url }) => {
+    await page.goto(url); const s = sheet(page), main = page.locator('main');
+    await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-28' }); await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click(); await main.getByText('Hyra', { exact: true }).click();
+    await main.getByRole('button', { name: 'Ändra', exact: true }).click(); await s.getByRole('button', { name: /OCR, delning/ }).click(); await s.getByRole('switch', { name: /Priset ändras längre fram/ }).click();
+    await s.getByRole('button', { name: 'Spara' }).click(); await has(s, 'Skriv det nya beloppet'); await s.getByLabel('Från och med').fill('2027-02-01'); await s.getByLabel('Nytt belopp').fill('6650'); await s.getByRole('button', { name: 'Spara' }).click();
+    await has(main, 'Nytt pris 6 650 kr från'); await saved(page); await page.reload(); await has(main, 'Nytt pris 6 650 kr från');
+    await go(page, 'hem'); await page.getByRole('button', { name: 'Nästa månad' }).click(); await has(page.locator('.hero'), '6 450 kr'); await page.getByRole('button', { name: 'Nästa månad' }).click(); await has(page.locator('.hero'), '6 650 kr');
+  }],
+
   ['the search answers questions', async ({ page, url }) => {
     await demo(page, url); await page.getByRole('button', { name: 'Sök', exact: true }).click();
     const s = sheet(page), box = s.getByRole('searchbox'), answer = s.locator('.answer');
