@@ -25,7 +25,7 @@ export function demoData(today: ISO): Data {
     { id: 'tand', name: 'Tandläkare', category: 'halsa', terms: [{ start: addDays(today, -3), unit: 'once', every: 1, amount: kr(1150) }], method: 'manual' },
     { id: 'lon', kind: 'income', name: 'Lön', category: 'lon', terms: month(back(7, 25), 23900), autoMark: true },
   ].map((b) => ({ ...at, ...b }));
-  const settings = { ...at, balance: { amount: kr(14250), date: today }, dailySpend: kr(150), partner: 'Sam', soonDays: 5 };
+  const settings = { ...at, balance: { amount: kr(14250), date: today }, dailySpend: kr(150), partner: 'Sam', soonDays: 5, swish: '46701740606', phones: { sam: '46701740605' } }; // numbers set aside for fiction
   const draft = readData({ bills, settings }).data;
   const el = [612, 548, 471, 455, 498, 603, 790, 905];
   const recs: Rec[] = [];

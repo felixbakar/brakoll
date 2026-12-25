@@ -1,3 +1,4 @@
+import { swishNumber } from './swish.ts';
 import { isISO, localToday, type ISO } from './dates.ts';
 import type { Bill, Budget, Data, Goal, Loan, Method, Rec, Settings, Term, Txn } from './types.ts';
 
@@ -94,7 +95,8 @@ export function readSettings(v: unknown): Settings {
     rules: (Array.isArray(r.rules) ? r.rules : []).map(obj).filter((c): c is Raw => !!c && idOk(c.match)).map((c) => ({ match: c.match as string, category: str(c.category, 'ovrigt') })).slice(-500),
     remindDays: int(r.remindDays, 1, 0, 14), lastBackup: typeof r.lastBackup === 'number' ? r.lastBackup : null,
     lock: lock && idOk(lock.salt) && idOk(lock.hash) ? { salt: lock.salt, hash: lock.hash, length: int(lock.length, 4, 4, 8) } : null,
-    lockAfterMin: int(r.lockAfterMin, 2, 0, 60), badge: bool(r.badge), partner: str(r.partner),
+    lockAfterMin: int(r.lockAfterMin, 2, 0, 60), badge: bool(r.badge), partner: str(r.partner), swish: swishNumber(str(r.swish)) ?? '',
+    phones: Object.fromEntries(Object.entries(obj(r.phones) ?? {}).flatMap(([k, n]) => { const ok = typeof n === 'string' ? swishNumber(n) : null; return ok ? [[k, ok]] : []; })),
   };
 }
 

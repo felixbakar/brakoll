@@ -75,6 +75,9 @@ svg { display: block; flex: none; }
 .aside-line { font-size: 14px; color: var(--ink-2); margin: 12px 4px 0; }
 .aside-line + .btn, .btn + .field, .occs + .btn, .btn + .btn-full, .tips + .btn, .section + .btn, .links + .btn { margin-top: 14px; }
 .stack { display: grid; gap: 10px; margin: 16px 0; }
+.row-main + .row { margin-top: 10px; }
+.row-even .btn { flex: 1; padding-inline: 10px; }
+.slip ~ .btn { margin-top: 14px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 
 /* ── Icon tiles ─────────────────────────────────────────── */
@@ -82,6 +85,7 @@ svg { display: block; flex: none; }
 .ictile-big { width: 68px; height: 68px; border-radius: 22px; }
 
 /* ── Buttons ────────────────────────────────────────────── */
+a.btn { text-decoration: none; color: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 11px 18px; border-radius: 17px; font-weight: 600; background: var(--btn); text-align: center; transition: transform .12s; }
 .btn-full { width: 100%; }
 .btn.btn-main, .btn.btn-paid { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); }
@@ -230,6 +234,16 @@ svg { display: block; flex: none; }
 .empty h2 { font-size: 23px; margin-bottom: 6px; }
 .empty p { color: var(--ink-2); max-width: 42ch; margin: 0 auto; }
 .empty-actions { display: grid; gap: 10px; margin: 22px auto 0; max-width: 340px; }
+
+/* ── Month report ───────────────────────────────────────── */
+.verdict { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0 20px; text-align: center; }
+.flow { background: var(--card); border-radius: 24px; box-shadow: var(--lift); padding: 8px 18px 14px; }
+.flow li { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; padding: 10px 0 4px; }
+.flow i { grid-column: 1 / -1; height: 14px; border-radius: 7px; background: var(--track); overflow: hidden; display: block; }
+.flow em { display: block; height: 100%; min-width: 4px; border-radius: 7px; background: var(--c); }
+.insight-n { width: 42px; text-align: center; font: 700 26px var(--display); flex: none; color: var(--link); }
+.occ-flat { padding-right: 16px; }
+.aside-line .icon { display: inline-block; vertical-align: -2px; }
 
 /* ── Round meters ───────────────────────────────────────── */
 .gauge { position: relative; flex: none; --g: var(--good-2); }

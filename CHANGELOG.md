@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 2.5.0 – 2026-12-25
+
+- Month report: what came in, where it went step by step, what changed since the month before, the largest purchases, days without a purchase, raised prices and late payments. The start page points to it when a month has ended.
+- Swish: shared bills and purchases have a button that opens Swish with receiver, amount and message in place, or a message to send with a link that pays you back. Bills paid with Swish open the same way.
+- Search covers purchases and income too, and is also on the page Mer.
+
 ## 2.4.0 – 2026-12-25
 
 - One bank file sets up the app. Salary and benefits are found like bills are, the balance is read from the file, and payments already made become the history of the bills that are added.

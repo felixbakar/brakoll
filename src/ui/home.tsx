@@ -4,6 +4,7 @@ import { addDays, addMonthKey, formatDate, monthName, relative, type MonthKey } 
 import { forecast, insights, summarize, type Insight } from '../core/economy.ts';
 import { formatKr, formatKrRounded } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
+import { freshReport } from '../core/report.ts';
 import { demoData } from '../data/demo.ts';
 import { enterDemo, useApp } from '../data/store.ts';
 import { ScanSheet } from './scan.tsx';
@@ -17,6 +18,7 @@ import { BillRing } from './rings.tsx';
 import { TxnForm } from './txn.tsx';
 import { go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
+import { openReport } from './report.tsx';
 
 const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
@@ -74,6 +76,7 @@ export function HomePage() {
   const sum = useMemo(() => summarize(data, recs, key, today), [data, recs, key, today]);
   const late = useMemo(() => overdue(data.bills, recs, today), [data.bills, recs, today]);
   const next = useMemo(() => occurrences(data.bills, recs, addDays(today, -7), addDays(today, 45), today, data.settings.soonDays).filter((o) => o.bill.kind === 'bill' && (o.status === 'soon' || o.status === 'upcoming')), [data, recs, today]);
+  const ready = useMemo(() => freshReport(data, recs, now, today), [data, recs, now, today]);
   const fc = useMemo(() => forecast(data, recs, today, 45), [data, recs, today]);
   const tips = useMemo(() => insights(data, recs, today, { kr: formatKr, date: (d) => formatDate(d, today) }), [data, recs, today]);
 
@@ -119,6 +122,7 @@ export function HomePage() {
       </nav>
 
       <InstallTip />
+      {ready && key === now && <button type="button" className="tip" onClick={() => openReport(ready)}><Icon name="chart" /><span>Så gick {monthName(ready, today)}. <b>Se rapporten</b></span></button>}
 
       {late.length > 0 && <Section title={late.length === 1 ? 'Försenad räkning' : `${late.length} försenade räkningar`} aside={formatKr(sumOf(late))} tone="bad"><OccList list={late} /></Section>}
 

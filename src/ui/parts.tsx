@@ -10,6 +10,10 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 export function Button({ children, onClick, kind = 'plain', icon, disabled, type = 'button', full }: { children: ReactNode; onClick?: () => void; kind?: 'main' | 'plain' | 'quiet' | 'bad' | 'paid'; icon?: string; disabled?: boolean; type?: 'button' | 'submit'; full?: boolean }) {
   return <button type={type} className={cx('btn', 'btn-' + kind, full && 'btn-full')} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon} size={20} />}<span>{children}</span></button>;
 }
+/** Looks like a button but leaves the app, such as to Swish. */
+export function LinkButton({ children, href, icon, full, onClick }: { children: ReactNode; href: string; icon?: string; full?: boolean; onClick?: () => void }) {
+  return <a className={cx('btn', 'btn-main', full && 'btn-full')} href={href} target="_blank" rel="noopener noreferrer" onClick={onClick}>{icon && <Icon name={icon} size={20} />}<span>{children}</span></a>;
+}
 export function IconButton({ icon, label, onClick, className }: { icon: string; label: string; onClick: () => void; className?: string }) {
   return <button type="button" className={cx('iconbtn', className)} aria-label={label} onClick={onClick}><Icon name={icon} /></button>;
 }

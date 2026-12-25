@@ -206,6 +206,25 @@ export const tests = [
     await go(page, 'analys'); await has(page.locator('main'), 'På kontot nu 15 000 kr'); await has(page.locator('main'), 'Lön'); await has(page.locator('main'), 'Gymmet Årjäng');
   }],
 
+  ['the month report and the search', async ({ page, url }) => {
+    await demo(page, url); await go(page, 'mer/manadsrapport');
+    await has(page.locator('main'), 'Kom in 23 900 kr'); const over = await page.locator('.verdict .hero-sum').innerText();
+    await go(page, 'hem'); await has(page.locator('.tear'), over.replace(/\s/g, ' '));
+    await go(page, 'mer/manadsrapport'); await page.getByRole('button', { name: 'Förra månaden' }).click(); await has(page.locator('main'), 'Jämfört med oktober');
+    await go(page, 'mer'); await page.getByRole('button', { name: 'Sök', exact: true }).click(); await sheet(page).getByRole('searchbox').fill('karlstadsb'); await has(sheet(page), 'Köp och inkomster'); await has(sheet(page), 'mån 14 dec, transport 621 kr');
+    await sheet(page).getByRole('searchbox').fill('hyr'); await has(sheet(page), 'Hyra');
+  }],
+
+  ['Swish opens with everything filled in', async ({ page, url }) => {
+    await page.goto(url); await add(page, 'Räkning'); const s = sheet(page);
+    await s.getByLabel('Namn').fill('Städhjälp'); await s.getByLabel('Belopp', { exact: true }).fill('600'); await s.getByLabel(/förfallodag/).fill('2026-12-28');
+    await s.getByLabel('Hur betalas den?').selectOption('swish'); await s.getByRole('button', { name: /OCR, delning/ }).click(); await s.getByLabel('Swish-nummer').fill('070 174 06 05');
+    await s.getByRole('button', { name: 'Lägg till räkning' }).click(); await page.waitForSelector('dialog', { state: 'detached' });
+    await row(page, 'Städhjälp').locator('.occ-main').click();
+    assert.equal(await sheet(page).getByRole('link', { name: 'Öppna Swish' }).getAttribute('href'), 'https://app.swish.nu/1/p/sw/?sw=46701740605&amt=600.00&msg=St%C3%A4dhj%C3%A4lp&edit=amt,msg');
+    await has(sheet(page), 'Swish-nummer 070-174 06 05');
+  }],
+
   ['a bill can be paid in parts', async ({ page, url }) => {
     await demo(page, url);
     await row(page, 'Hyra').locator('.occ-main').click();
@@ -647,7 +666,7 @@ export const tests = [
 
   ['every screen fits a narrow phone and every control has a name', async ({ page, url }) => {
     await demo(page, url);
-    for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/kvitton', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/installningar']) {
+    for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/kvitton', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/manadsrapport', 'mer/installningar']) {
       await go(page, r);
       const bad = await page.evaluate(() => {
         const out = [];

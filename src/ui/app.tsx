@@ -18,6 +18,7 @@ import { activate, useUpdate } from './pwa.ts';
 import { ScanSheet } from './scan.tsx';
 import { ReceivePage } from './share.tsx';
 import { YearPage } from './year.tsx';
+import { ReportPage } from './report.tsx';
 import { SettingsPage } from './settings.tsx';
 import { closeSheet, go, openSheet, useRoute, useSheets } from './shell.ts';
 import { StartPage } from './start.tsx';
@@ -25,7 +26,7 @@ import { ReceiptsPage, TxnForm, TxnsPage } from './txn.tsx';
 
 const MORE: Record<string, () => ReactNode> = {
   utgifter: () => <TxnsPage />, kvitton: () => <ReceiptsPage />, abonnemang: () => <SubsPage />, budget: () => <BudgetPage />, sparmal: () => <GoalsPage />, lan: () => <LoansPage />, delat: () => <SharedPage />,
-  rakningskonto: () => <BillAccountPage />, paminnelser: () => <RemindersPage />, backup: () => <BackupPage />, installningar: () => <SettingsPage />, papperskorg: () => <TrashPage />, arskoll: () => <YearPage />,
+  rakningskonto: () => <BillAccountPage />, paminnelser: () => <RemindersPage />, backup: () => <BackupPage />, installningar: () => <SettingsPage />, papperskorg: () => <TrashPage />, arskoll: () => <YearPage />, manadsrapport: () => <ReportPage />,
 };
 
 function Route({ route }: { route: string }) {
@@ -52,7 +53,7 @@ function AddSheet() {
         <LinkRow icon="wallet" color="#ffbe3d" title="Utgift" text="Något du har köpt" onClick={pick(<TxnForm />)} />
         <LinkRow icon="coins" color="#5fd48f" title="Lön eller annan återkommande inkomst" onClick={pick(<BillForm kind="income" />)} />
         <LinkRow icon="gift" color="#ffa552" title="Engångsinkomst" text="Sålt något, fått tillbaka pengar" onClick={pick(<TxnForm kind="income" />)} />
-        <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="CSV- eller Excel-fil" onClick={pick(<ImportSheet />)} />
+        <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="CSV, Excel eller PDF" onClick={pick(<ImportSheet />)} />
       </div>
     </Sheet>
   );

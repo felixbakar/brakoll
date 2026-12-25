@@ -12,12 +12,13 @@ import { readBill } from '../core/validate.ts';
 import type { Bill, Entity, Goal, Loan } from '../core/types.ts';
 import { patchBill, remove, restore, setBudget, settleDebts } from '../data/actions.ts';
 import { commit, fresh, newId, toast, updateSettings, useApp } from '../data/store.ts';
-import { BillLine } from './bills.tsx';
+import { BillLine, SearchSheet } from './bills.tsx';
 import { DebtChart } from './charts.tsx';
-import { AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Page, Section, Segments, SelectField, Sheet, TextField, useAmount } from './parts.tsx';
+import { IconButton, AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Page, Section, Segments, SelectField, Sheet, TextField, useAmount } from './parts.tsx';
 import { closeSheet, go, openSheet } from './shell.ts';
 import { ImportSheet, RecurringList } from './import.tsx';
 import { TxnForm } from './txn.tsx';
+import { askForMoney, SwishButton } from './swish.tsx';
 import { Gauge } from './rings.tsx';
 import { sendBills } from './share.tsx';
 import { Icon } from './icons.tsx';
@@ -30,7 +31,7 @@ export function MorePage() {
   const saved = data.goals.filter((g) => !g.deletedAt).reduce((s, g) => s + goalSaved(g), 0);
   const trash = [...data.bills, ...data.txns, ...data.goals, ...data.loans].filter((x) => x.deletedAt && x.deletedAt > Date.now() - 60 * 864e5).length;
   return (
-    <Page title="Mer">
+    <Page title="Mer" action={<IconButton icon="search" label="Sök" onClick={() => openSheet(<SearchSheet />)} />}>
       <Section title="Pengar">
         <div className="links">
           <LinkRow icon="wallet" color="#ffbe3d" title="Utgifter och inkomster" text="Köp, matkassar och annat" onClick={() => go('mer/utgifter')} />
@@ -40,6 +41,7 @@ export function MorePage() {
           <LinkRow icon="coins" color="#5fd48f" title="Sparmål" value={saved ? formatKrRounded(saved) : undefined} onClick={() => go('mer/sparmal')} />
           <LinkRow icon="percent" color="#ff8a7a" title="Lån" value={debt ? formatKrRounded(debt) : undefined} onClick={() => go('mer/lan')} />
           <LinkRow icon="people" color="#b49bff" title="Delat med andra" value={owed > 0 ? `Få ${formatKrRounded(owed)}` : owed < 0 ? `Betala ${formatKrRounded(-owed)}` : undefined} onClick={() => go('mer/delat')} />
+          <LinkRow icon="chart" color="#6ea8ff" title="Månadsrapport" text="Vad som kom in och vart det gick" onClick={() => go('mer/manadsrapport')} />
           <LinkRow icon="calendar" color="#4fd1e8" title="Årskoll" text="Hela året på en sida" onClick={() => go('mer/arskoll')} />
           <LinkRow icon="bank" color="#a9b8d4" title="Räkningskonto" text="Lika mycket varje månad" onClick={() => go('mer/rakningskonto')} />
         </div>
@@ -250,11 +252,14 @@ function Person({ name, debts }: { name: string; debts: Debt[] }) {
   const verdict = net === 0 ? 'Det går jämnt ut.' : net > 0 ? `${who} ska betala dig ${formatKr(net)}.` : `Du ska betala ${who} ${formatKr(-net)}.`;
   const lines = debts.map((x) => `${x.name} ${formatDate(x.date, today)}, ${x.amount > 0 ? 'din' : 'min'} del: ${formatKr(x.amount)}`);
   const message = `Hej! ${net >= 0 ? `Din del blir ${formatKr(net)}` : `Jag är skyldig dig ${formatKr(-net)}`}:\n${lines.join('\n')}`;
+  const names = [...new Set(debts.map((x) => x.name))], note = names.slice(0, 3).join(', ') + (names.length > 3 ? ' m.m.' : '');
   return (
     <Section title={who} aside={both ? undefined : formatKr(net)}>
       {both && <p className="lead"><b>{verdict}</b> {debts.some((x) => x.amount > 0) && 'Då är allt kvittat.'}</p>}
       <ul className="occs">{debts.map((x) => <li key={x.key}><button type="button" className="txn" onClick={() => void settleDebts([x])}>{x.occ ? <CategoryIcon id={x.occ.bill.category} /> : <CategoryIcon id={x.txn!.category} />}<span className="occ-text"><b>{x.name}</b><small>{formatDate(x.date, today)}, tryck när {x.amount > 0 ? 'du fått pengarna' : 'du har betalat'}</small></span><b className={cx('num', x.amount > 0 && 'plus')}>{x.amount > 0 ? '+' : ''}{formatKr(x.amount)}</b><span className="punch punch-in" aria-hidden="true"><Icon name="check" size={18} /></span></button></li>)}</ul>
-      <div className="row"><Button icon="copy" onClick={() => void copyText(message, 'Meddelandet är')}>Kopiera meddelande</Button><Button kind="paid" icon="check" onClick={() => void settleDebts(debts)}>{both ? 'Allt uppgjort' : 'Allt återbetalt'}</Button></div>
+      {net < 0 && <div className="row row-main"><SwishButton who={name} amount={-net} message={note} /></div>}
+      {net > 0 && <div className="row row-main"><Button kind="main" full icon="share" onClick={() => void askForMoney(message, net, note)}>Be om {formatKr(net)} med Swish</Button></div>}
+      <div className="row row-even"><Button icon="copy" onClick={() => void copyText(message, 'Meddelandet är')}>Kopiera text</Button><Button icon="check" onClick={() => void settleDebts(debts)}>{both ? 'Allt uppgjort' : 'Allt återbetalt'}</Button></div>
     </Section>
   );
 }

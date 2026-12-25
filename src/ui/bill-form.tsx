@@ -8,6 +8,7 @@ import { parseBill, type ParsedBill } from '../core/parse-bill.ts';
 import { findCode } from '../core/share.ts';
 import { describeRule } from '../core/recurrence.ts';
 import type { Bill, Method, Term, Unit } from '../core/types.ts';
+import { formatSwish, swishNumber } from '../core/swish.ts';
 import { saveBill } from '../data/actions.ts';
 import { useApp } from '../data/store.ts';
 import { closeSheet, go, openSheet } from './shell.ts';
@@ -90,7 +91,7 @@ export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; ki
     closeSheet();
     void saveBill({
       kind: income ? 'income' : 'bill', name: name.trim(), category: category || (income ? 'lon' : 'ovrigt'), method: income ? 'autogiro' : method,
-      autoMark: income || isAutomatic({ kind: 'bill', method }) || method === 'efaktura' ? autoMark : false, variable, giro: giroInfo && giroInfo.kind !== 'other' ? giroInfo.formatted : giro.trim(), ocr: ocr.trim(),
+      autoMark: income || isAutomatic({ kind: 'bill', method }) || method === 'efaktura' ? autoMark : false, variable, giro: method === 'swish' ? (swishNumber(giro) ? formatSwish(swishNumber(giro)!) : giro.trim()) : giroInfo && giroInfo.kind !== 'other' ? giroInfo.formatted : giro.trim(), ocr: ocr.trim(),
       share: shared ? Math.round(Number(share)) : 100, shareWith: shared ? shareWith.trim() : '', payer: shared ? payer : 'me', subscription, bindingUntil: isISO(binding) ? binding : null, noticeMonths: notice && Number(notice) >= 0 ? Math.round(Number(notice)) : null,
       end: isISO(end) ? end : null, note: note.trim(), paused: bill?.paused ?? false,
     }, next, bill ?? null, file);
@@ -113,7 +114,8 @@ export function BillForm({ bill, kind = 'bill', draft, file }: { bill?: Bill; ki
         <div className="more">
           <Toggle label="Beloppet varierar" hint={income ? 'Appen frågar vad det blev när du bockar av.' : 'Som el. Appen frågar vad det blev när du bockar av.'} value={variable} onChange={track(setVariable)} />
           {!income && <>
-            <TextField label="Bankgiro eller plusgiro" value={giro} onChange={track(setGiro)} inputMode="text" hint={giroInfo?.kind === 'bankgiro' ? `Bankgiro ${giroInfo.formatted}${giroInfo.valid ? '' : '. Kontrollsiffran stämmer inte, jämför med fakturan'}` : giroInfo?.kind === 'plusgiro' ? `Plusgiro ${giroInfo.formatted}${giroInfo.valid ? '' : '. Kontrollsiffran stämmer inte, jämför med fakturan'}` : undefined} />
+            {method === 'swish' ? <TextField label="Swish-nummer" value={giro} onChange={track(setGiro)} inputMode="tel" placeholder="070-123 45 67" hint={giro.trim() && !swishNumber(giro) ? 'Skriv ett mobilnummer eller ett nummer som börjar på 123' : 'Då kan du öppna Swish med allt ifyllt.'} />
+              : <TextField label="Bankgiro eller plusgiro" value={giro} onChange={track(setGiro)} inputMode="text" hint={giroInfo?.kind === 'bankgiro' ? `Bankgiro ${giroInfo.formatted}${giroInfo.valid ? '' : '. Kontrollsiffran stämmer inte, jämför med fakturan'}` : giroInfo?.kind === 'plusgiro' ? `Plusgiro ${giroInfo.formatted}${giroInfo.valid ? '' : '. Kontrollsiffran stämmer inte, jämför med fakturan'}` : undefined} />}
             <TextField label="OCR eller referens" value={ocr} onChange={track(setOcr)} inputMode="text" hint={ocrState === 'ok' ? 'Kontrollsiffran stämmer.' : ocrState === 'suspicious' ? 'Kontrollsiffran stämmer inte. Jämför med fakturan, men en del företag har egna nummer.' : 'Byts OCR varje gång kan du lämna det tomt.'} />
             <Toggle label="Delas med någon" value={shared} onChange={track(setShared)} />
             {shared && <div className="pair"><TextField label="Med vem?" value={shareWith} onChange={track(setShareWith)} placeholder="Namn" /><TextField label="Din del i procent" value={share} onChange={track(setShare)} inputMode="numeric" error={errors.share} hint={amount.value ? `${formatKr(Math.round(amount.value * Number(share || 0) / 100))} av ${formatKr(amount.value)}` : undefined} /></div>}

@@ -138,7 +138,6 @@ export interface Settings extends Entity {
   soonDays: number;
   /** `at` separates what happened before and after the balance was typed in on the same day. */
   balance: { amount: Ore; date: ISO; at?: number } | null;
-  /** Everyday spending per day used by the forecast. */
   /** What food and other everyday purchases cost per day. 0: worked out from what is logged. -1: leave it out. */
   dailySpend: Ore;
   floor: Ore;
@@ -150,6 +149,10 @@ export interface Settings extends Entity {
   lockAfterMin: number;
   badge: boolean;
   partner: string;
+  /** My own Swish number, to put in the links I send. */
+  swish: string;
+  /** Swish numbers of the people I share with, by name in lower case. */
+  phones: Record<string, string>;
 }
 
 export interface Data {

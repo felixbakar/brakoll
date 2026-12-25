@@ -11,7 +11,9 @@ import type { Bill } from '../core/types.ts';
 import { getState, useApp } from '../data/store.ts';
 import { Photos } from './photos.tsx';
 import { closeAllSheets, closeSheet, go, openSheet } from './shell.ts';
-import { AmountField, Button, CategoryIcon, copyText, cx, DateField, pickFile, Sheet, TextField, useAmount } from './parts.tsx';
+import { LinkButton, AmountField, Button, CategoryIcon, copyText, cx, DateField, pickFile, Sheet, TextField, useAmount } from './parts.tsx';
+import { swishLink, swishNumber } from '../core/swish.ts';
+import { SwishButton } from './swish.tsx';
 import { Icon } from './icons.tsx';
 import { Gauge } from './rings.tsx';
 
@@ -171,7 +173,7 @@ function SlipFields({ o: given, amount, children }: { o: Occ; amount?: Ore; chil
       {inParts && <SlipCell label="Betalt hittills" value={`${formatKr(o.amount - o.left)} av ${formatKr(o.amount)}`} />}
       <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
       <SlipCell label={income ? 'Sort' : other ? 'Betalas till' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : other ? otherName(b) : METHOD_NAMES[b.method]} />
-      {!other && b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy />}
+      {!other && b.giro && <SlipCell label={b.method === 'swish' && swishNumber(b.giro) ? 'Swish-nummer' : giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy />}
       {!other && b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy />}
       {b.share < 100 && !other && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} />}
       {other && <SlipCell label="Hela räkningen" value={o.estimated ? `Din del är ${b.share} %` : b.share > 0 ? `${formatKr(Math.round(o.amount * 100 / b.share))}, din del är ${b.share} %` : formatKr(term.amount)} />}
@@ -208,6 +210,7 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
       {(o.rec?.note || b.note) && <p className="note"><Icon name="note" size={18} />{o.rec?.note || b.note}</p>}
       {!!o.rec?.parts?.length && <ul className="occs parts">{o.rec.parts.map((p, i) => <li key={i} className="occ"><span className="occ-main"><span className="occ-text"><b className="num">{formatKr(p.amount)}</b><small>Betalt {formatDate(p.date, today)}</small></span></span><button type="button" className="iconbtn" aria-label={`Ta bort delbetalningen på ${formatKr(p.amount)}`} onClick={() => void removePart(o, i)}><Icon name="close" size={18} /></button></li>)}</ul>}
       <Photos ids={o.rec?.files ?? []} title={b.name} onRemove={(id) => void editOcc(o, { files: (getState().recs.get(o.id)?.files ?? []).filter((x) => x !== id) }, 'Bilden är borttagen')} />
+      {!paid && o.status !== 'skipped' && o.left > 0 && !o.estimated && (b.payer === 'other' ? <SwishButton who={b.shareWith} amount={o.left} message={b.name} /> : b.method === 'swish' && swishNumber(b.giro) && <LinkButton full icon="wallet" href={swishLink(swishNumber(b.giro)!, o.left, b.ocr || b.name)}>Öppna Swish</LinkButton>)}
       <div className="actions">
         {!income && <button type="button" onClick={() => pickFile('image/*,application/pdf', (f) => void addPhoto(o, f))}><Icon name="camera" />Lägg till bild</button>}
         {!income && !paid && o.status !== 'skipped' && o.left > 0 && <button type="button" onClick={() => openSheet(<PartSheet occ={o} />)}><Icon name="wallet" />Betala en del</button>}

@@ -10,6 +10,8 @@ import { enterDemo, leaveDemo, newId, toast, updateSettings, useApp } from '../d
 import type { CustomCategory } from '../core/types.ts';
 import { Button, Confirm, cx, LinkRow, Page, Section, Segments, SelectField, Sheet, TextField, Toggle } from './parts.tsx';
 import { closeSheet, go, openSheet } from './shell.ts';
+import { formatSwish } from '../core/swish.ts';
+import { NumberSheet } from './swish.tsx';
 import { CATEGORY_ICONS, Icon } from './icons.tsx';
 import { SetPinSheet } from './lock.tsx';
 import { activate, checkForUpdate, useUpdate } from './pwa.ts';
@@ -29,7 +31,7 @@ export function SettingsPage() {
         <SelectField label="Månaden börjar" value={String(s.periodDay)} onChange={(v) => void updateSettings({ periodDay: Number(v) })} options={Array.from({ length: 28 }, (_, i) => [String(i + 1), i === 0 ? 'Den 1:a, som vanligt' : i + 1 === suggested ? `Den ${nthDay(i + 1)}, på lönedagen` : `Den ${nthDay(i + 1)}`])} hint={s.periodDay === 1 ? 'Välj lönedagen om du hellre vill se vad varje lön ska räcka till.' : `Nu: ${formatDate(range.from, today)} till ${formatDate(range.to, today)}`} />
         <SelectField label="Visa under Betala nu" value={String(s.soonDays)} onChange={(v) => void updateSettings({ soonDays: Number(v) })} options={[['1', '1 dag före'], ['3', '3 dagar före'], ['5', '5 dagar före'], ['7', 'En vecka före'], ['10', '10 dagar före'], ['14', 'Två veckor före']]} />
       </Section>
-      <Section title="Delade räkningar"><PartnerField value={s.partner} /></Section>
+      <Section title="Delat med andra"><PartnerField value={s.partner} /><div className="links"><LinkRow icon="wallet" color="#5fd48f" title="Ditt Swish-nummer" value={s.swish ? formatSwish(s.swish) : 'Lägg till'} onClick={() => openSheet(<NumberSheet who="" />)} />{Object.entries(s.phones).map(([n, p]) => <LinkRow key={n} icon="people" color="#b49bff" title={n.replace(/^./, (c) => c.toUpperCase())} value={formatSwish(p)} onClick={() => openSheet(<NumberSheet who={n.replace(/^./, (c) => c.toUpperCase())} />)} />)}</div></Section>
       <Section title="Kodlås">
         {demo ? <p className="lead">Går inte att slå på i exemplet.</p> : <>
           <Toggle label="Fråga efter kod" hint="Hindrar den som lånar telefonen från att öppna appen. Datan krypteras inte av koden." value={!!s.lock} onChange={(on) => (on ? openSheet(<SetPinSheet />) : openSheet(<Confirm title="Stänga av kodlåset?" text="Vem som helst som har telefonen upplåst kan då öppna appen." yes="Stäng av" onYes={() => void updateSettings({ lock: null }, 'Kodlåset är av')} />))} />
@@ -41,7 +43,7 @@ export function SettingsPage() {
         {s.rules.length > 0 && <div className="links links-gap"><LinkRow icon="book" color="#b49bff" title="Det appen har lärt sig" text="Vilken kategori en butik hör till" value={s.rules.length} onClick={() => openSheet(<RulesSheet />)} /></div>}
       </Section>
       <Section title="Om appen">
-        <p className="lead">Bra koll {__VERSION__}. Allt sparas i den här telefonen och appen kan inte skicka något vidare.</p>
+        <p className="lead">Bra koll {__VERSION__}. Allt sparas i den här telefonen. Inget lämnar den om du inte själv delar något eller öppnar Swish.</p>
         <div className="links">
           {update ? <LinkRow icon="download" title="Uppdatera nu" text="En ny version är hämtad. Dina räkningar ligger kvar." onClick={() => activate()} /> : <LinkRow icon="repeat" title={checking ? 'Letar …' : 'Leta efter ny version'} onClick={() => { setChecking(true); void checkForUpdate().then((r) => { setChecking(false); if (r === 'none') toast('Du har den senaste versionen'); if (r === 'offline') toast('Kunde inte leta. Är du uppkopplad?'); }); }} />}
           {demo ? <LinkRow icon="eye" color="#6ea8ff" title="Avsluta exemplet" onClick={() => void leaveDemo().then(() => go('hem'))} /> : <LinkRow icon="eye" color="#6ea8ff" title="Titta på exemplet" text="Dina egna räkningar ligger kvar orörda" onClick={() => void enterDemo(demoData(today)).then(() => go('hem'))} />}
