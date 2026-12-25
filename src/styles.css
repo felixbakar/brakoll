@@ -155,12 +155,12 @@ a.btn { text-decoration: none; color: inherit; }
 .occ { position: relative; display: flex; align-items: center; }
 .occ-main, .txn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; min-height: 68px; }
 .txn { width: 100%; }
-.occ-text { flex: 1 1 96px; min-width: 0; overflow-wrap: break-word; }
+.occ-text { flex: 1 1 70px; min-width: 0; overflow-wrap: break-word; }
 .occ-text b, .occ-text small { display: block; }
 .occ-text b { line-height: 1.25; font-size: 17px; -webkit-hyphens: auto; hyphens: auto; }
 .occ .occ-text b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* A long name keeps its place, and a long amount takes the next line instead of squeezing it. */
-.occ .occ-main { flex-wrap: wrap; row-gap: 2px; } .occ .occ-sum { margin-left: auto; }
+.occ .occ-main { flex-wrap: wrap; row-gap: 2px; } .occ .occ-sum { margin-left: auto; } .occ-long .occ-text { flex-basis: 118px; }
 .occ-sum { text-align: right; flex: none; }
 .occ-sum b, .occ-sum small { display: block; }
 .occ-sum b, .txn > b.num { font: 700 25px/1.1 var(--display); }

@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 3.0.1 – 2026-12-25
+
+- Fixed: a short name and its amount could end up on two lines although there was room for both on one.
+
 ## 3.0.0 – 2026-12-25
 
 - A new look from the ground up, with one idea: colour means left to pay. A bill that has to be paid is a ticket in the colour of its category. When it is ticked off the colour drains away, and its page gets a stamp.

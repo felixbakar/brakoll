@@ -85,7 +85,7 @@ export function OccRow({ o, byDate }: { o: Occ; byDate?: boolean }) {
     setGoing(true); setTimeout(() => { togglePaid(o); setGoing(false); }, 300);
   };
   return (
-    <li className={cx('occ', 'occ-' + o.status, ticket && 'ticket', going && 'ticket-going')} style={{ '--c': categoryColor(o.bill.category) }}>
+    <li className={cx('occ', 'occ-' + o.status, o.bill.name.length > 13 && 'occ-long', ticket && 'ticket', going && 'ticket-going')} style={{ '--c': categoryColor(o.bill.category) }}>
       <button type="button" className="occ-main" onClick={() => openSheet(<OccSheet id={o.id} due={o.due} />)}>
         {!byDate && <CategoryIcon id={o.bill.category} />}
         <span className="occ-text"><b>{byDate ? cap(formatDate(o.due, today)) : o.bill.name}</b><small>{shortWhen(o, today)}</small></span>

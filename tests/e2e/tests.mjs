@@ -283,7 +283,7 @@ export const tests = [
     const s = sheet(page), box = s.getByRole('searchbox'), answer = s.locator('.answer');
     await s.getByRole('button', { name: 'Mat förra månaden' }).click(); await has(answer, 'Mat i november 2 649 kr 8 köp');
     await box.fill('mat'); await has(answer, '60 köp, i snitt'); await s.locator('.col').nth(4).click(); assert.equal(await box.inputValue(), 'mat september 2026'); await has(answer, 'Mat i september');
-    await box.fill('obetalda'); await has(answer, '10 räkningar'); await s.getByRole('button', { name: /Tandläkare, markera som betald/ }).click(); await has(answer, '9 räkningar');
+    await box.fill('obetalda'); await has(answer, '10 räkningar'); for (const n of ['Hyra', 'Elhandel', 'Bredband']) { const r = s.locator('.occ-main', { hasText: n }).first(), t = await r.locator('.occ-text').boundingBox(), k = await r.locator('.occ-sum').boundingBox(); assert.ok(k.y < t.y + t.height, `${n} is on two lines`); } await s.getByRole('button', { name: /Tandläkare, markera som betald/ }).click(); await has(answer, '9 räkningar');
     await box.fill('när betalade jag hyran'); await has(answer, 'Senast betald fre 27 nov');
     await box.fill('wilys'); await has(s, 'Visar träffar för ”willys”.'); await box.fill('hyra 2025'); await s.getByRole('button', { name: 'Sök på ”hyra” utan tid' }).click(); await has(answer, '7 räkningar, i snitt 3 225 kr per månad');
     await box.fill('mörkt'); await s.getByRole('button', { name: 'Inställningar' }).click(); await has(page.locator('main'), 'Utseende');
