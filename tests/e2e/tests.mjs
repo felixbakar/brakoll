@@ -11,6 +11,12 @@ const has = async (l, s) => {
 };
 const go = async (page, route) => { await page.evaluate((r) => { location.hash = '/' + r; }, route); await page.waitForTimeout(60); };
 const sheet = (page) => page.locator('dialog[open]').last();
+/** The code on the screen as a PNG. Page screenshots add a style in WebKit, which the security policy rightly stops. */
+const codeOn = async (page) => Buffer.from(await sheet(page).locator('.qr').evaluate((svg) => {
+  const [x, y, w, h] = svg.getAttribute('viewBox').split(' ').map(Number), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w * 6; c.height = h * 6;
+  g.scale(6, 6); g.translate(-x, -y); g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.fillStyle = '#000'; g.fill(new Path2D(svg.querySelector('path').getAttribute('d')));
+  return c.toDataURL('image/png').split(',')[1];
+}), 'base64');
 const add = async (page, what) => { await page.getByRole('button', { name: 'Lägg till', exact: true }).click(); await sheet(page).locator('.addgrid button', { hasText: what }).first().click(); };
 /** Time for the last change to reach the disk, before a reload. */
 const saved = (page) => page.waitForTimeout(150);
@@ -228,7 +234,7 @@ export const tests = [
 
   ['a Swish code on the screen can be scanned', async ({ page, url }) => {
     await demo(page, url); await go(page, 'mer/delat'); await page.getByRole('button', { name: 'Be om 2 925 kr med Swish' }).click(); await sheet(page).locator('.qr').waitFor(); await page.waitForTimeout(400);
-    const { readQr, toGray } = await import('../../src/core/qr.ts'), png = (await sheet(page).locator('.qr').screenshot({ caret: 'initial' })).toString('base64');
+    const { readQr, toGray } = await import('../../src/core/qr.ts'), png = (await codeOn(page)).toString('base64');
     const { w, h, px } = await page.evaluate(async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return { w: i.width, h: i.height, px: Array.from(g.getImageData(0, 0, i.width, i.height).data) }; }, png);
     assert.equal(readQr(toGray(Uint8ClampedArray.from(px), w, h)), 'https://app.swish.nu/1/p/sw/?sw=46701740606&amt=2925.00&msg=Hyra%2C%20St%C3%A4dhj%C3%A4lp&edit=amt,msg');
   }],
@@ -579,7 +585,7 @@ export const tests = [
     await page.evaluate(() => { navigator.share = undefined; window.copied = ''; navigator.clipboard.writeText = async (t) => { window.copied = t; }; });
     await go(page, 'mer/delat');
     await page.getByRole('button', { name: /Skicka dem/ }).click(); await sheet(page).locator('.qr').waitFor(); await page.waitForTimeout(400);
-    const picture = await sheet(page).screenshot({ caret: 'initial' }); // the default adds a style, which the security policy stops
+    const picture = await codeOn(page);
     await sheet(page).getByRole('button', { name: 'Skicka länken' }).click(); await page.waitForFunction(() => window.copied);
     const link = await page.evaluate(() => window.copied);
     assert.ok(link.startsWith(url + '#/ta-emot/'), link);
