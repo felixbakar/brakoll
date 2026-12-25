@@ -209,8 +209,29 @@ svg { display: block; flex: none; }
 .envelope-welcome::before, .envelope-welcome::after { inset: 0 0 45%; }
 .welcome-title { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; margin-bottom: 8px; text-wrap: balance; }
 .welcome-actions { display: grid; gap: 10px; margin-top: 20px; }
+.welcome-actions .btn + .btn, .stack .btn + .btn, .sticky .btn + .btn, .empty-actions .btn + .btn { margin: 0; }
 .welcome-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px; margin: 24px 0; }
 .privacy { display: flex; gap: 10px; color: var(--ink-2); font-size: 14px; justify-content: center; }
+
+/* ── Quick start ────────────────────────────────────────── */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; min-height: 46px; padding: 8px 16px 8px 12px; border-radius: 23px; background: var(--slip); border: 1.5px solid var(--line); }
+.chip .icon { color: var(--blue); }
+.chip-on { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 700; }
+.chip-on .icon { color: inherit; }
+.chip:disabled { opacity: .5; }
+.ownrow { display: flex; gap: 10px; margin-top: 12px; }
+.ownrow input, .quick input, .quick select { flex: 1; min-width: 0; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 10px; border: 1.5px solid var(--line-strong); background: var(--slip); font-size: 17px; appearance: none; -webkit-appearance: none; }
+.ownrow ::placeholder, .quick ::placeholder { color: var(--ink-2); opacity: 1; }
+.quick { display: grid; gap: 12px; }
+.quick li { background: var(--slip); border-radius: 6px; box-shadow: var(--shadow); padding: 12px 14px 14px; }
+.quick-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.quick-head b { flex: 1; }
+.quick-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quick-wide { grid-column: 1 / -1; }
+.quick .amount, .quick .select { display: block; }
+.sticky { position: sticky; bottom: calc(var(--tabs) + var(--safe-b)); margin: 20px -16px -24px; padding: 12px 16px; background: var(--bg); border-top: 1px solid var(--line); z-index: 2; }
+.sticky-two { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
 
 /* ── Calendar ───────────────────────────────────────────── */
 .cal { background: var(--slip); border-radius: 6px; padding: 8px 4px; box-shadow: var(--shadow); }

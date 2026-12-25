@@ -20,6 +20,7 @@ import { ReceivePage } from './share.tsx';
 import { YearPage } from './year.tsx';
 import { SettingsPage } from './settings.tsx';
 import { closeSheet, go, openSheet, useRoute, useSheets } from './shell.ts';
+import { StartPage } from './start.tsx';
 import { TxnForm, TxnsPage } from './txn.tsx';
 
 const MORE: Record<string, () => ReactNode> = {
@@ -33,6 +34,7 @@ function Route({ route }: { route: string }) {
   if (a === 'rakningar') return <BillsPage />;
   if (a === 'rakning' && b) return <BillPage key={b} id={b} />;
   if (a === 'ta-emot' && b) return <ReceivePage key={b} code={b} />;
+  if (a === 'kom-igang') return <StartPage />;
   if (a === 'analys') return <AnalysisPage />;
   if (a === 'mer') return b && MORE[b] ? <Fragment key={b}>{MORE[b]()}</Fragment> : <MorePage />;
   return <Page title="Sidan finns inte"><Empty icon="info" title="Hit leder ingen väg" text="Länken är gammal eller felskriven."><Button kind="main" onClick={() => go('hem')}>Till startsidan</Button></Empty></Page>;
@@ -46,6 +48,7 @@ function AddSheet() {
         <LinkRow icon="slip" title="Räkning" text="Hyra, el, abonnemang" onClick={pick(<BillForm />)} />
         <LinkRow icon="qr" title="Skanna en faktura" text="QR-koden fyller i allt åt dig" onClick={pick(<ScanSheet />)} />
         <LinkRow icon="paste" title="Klistra in en faktura" text="Appen hittar belopp, datum och OCR" onClick={pick(<PasteSheet />)} />
+        <LinkRow icon="list" title="Flera räkningar på en gång" text="Välj i en lista" onClick={() => { closeSheet(); go('kom-igang'); }} />
         <LinkRow icon="wallet" title="Utgift" text="Något du har köpt" onClick={pick(<TxnForm />)} />
         <LinkRow icon="coins" title="Lön eller annan återkommande inkomst" onClick={pick(<BillForm kind="income" />)} />
         <LinkRow icon="gift" title="Engångsinkomst" text="Sålt något, fått tillbaka pengar" onClick={pick(<TxnForm kind="income" />)} />

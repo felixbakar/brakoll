@@ -51,6 +51,22 @@ export const tests = [
     await has(page.locator('.hero'), 'Kvar att betala 6 450 kr');
   }],
 
+  ['many bills can be set up at once', async ({ page, url }) => {
+    await page.goto(url);
+    await page.getByRole('button', { name: /Välj dina räkningar/ }).click();
+    for (const n of ['Hyra', 'El', 'Netflix', 'Lön', 'Mobil']) await page.getByRole('button', { name: n, exact: true }).click();
+    await page.getByLabel('Egen räkning').fill('Förråd'); await page.getByRole('button', { name: 'Lägg till', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Fortsätt med 6' }).click();
+    await page.getByLabel('Belopp för Hyra').fill('6450'); await page.getByLabel('Belopp för El', { exact: true }).fill('700'); await page.getByLabel('Belopp för Netflix').fill('149'); await page.getByLabel('Belopp för Lön').fill('21 000'); await page.getByLabel('Belopp för Förråd').fill('300');
+    await page.getByLabel('Dag för Netflix').selectOption('5');
+    await has(page.locator('main'), '1 saknar belopp och läggs inte till. Räkningarna blir 7 599 kr i månaden.');
+    await page.getByRole('button', { name: 'Lägg till 5' }).click();
+    await has(page.locator('.hero'), 'Kvar att betala 7 450 kr');
+    await page.reload(); await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click();
+    await has(page.locator('main'), 'Netflix Varje månad, nästa tis 5 jan');
+    await has(page.locator('main'), 'Hyra Varje månad, nästa tors 31 dec');
+  }],
+
   ['a new price leaves paid months alone', async ({ page, url }) => {
     await page.goto(url);
     await addBill(page, { name: 'Bredband', amount: '349', due: '2026-10-28' });
@@ -393,7 +409,7 @@ export const tests = [
 
   ['every screen fits a narrow phone and every control has a name', async ({ page, url }) => {
     await demo(page, url);
-    for (const r of ['hem', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/installningar']) {
+    for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/installningar']) {
       await go(page, r);
       const bad = await page.evaluate(() => {
         const out = [];
@@ -464,7 +480,7 @@ async function contrast(page, url) {
     }
     return [...out];
   });
-  for (const r of ['hem', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/abonnemang', 'mer/budget', 'mer/lan', 'mer/delat', 'mer/installningar']) { await go(page, r); assert.deepEqual(await check(), [], r); }
+  for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/abonnemang', 'mer/budget', 'mer/lan', 'mer/delat', 'mer/installningar']) { await go(page, r); assert.deepEqual(await check(), [], r); }
   await go(page, 'rakningar'); await page.getByRole('button', { name: 'Kalender' }).click(); assert.deepEqual(await check(), [], 'calendar');
   await row(page, '').count(); await go(page, 'hem');
   await page.locator('.stub').first().click(); assert.deepEqual(await check(), [], 'slip');

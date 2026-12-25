@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatKr, formatNumber, parseAmount, toInput } from '../../src/core/money.ts';
-import { addMonths, formatDate, isISO, relative, weekday } from '../../src/core/dates.ts';
+import { addMonths, formatDate, isISO, nextWithDay, relative, weekday } from '../../src/core/dates.ts';
 import { bankDayOnOrAfter, bankDayOnOrBefore, easterSunday, holidayName, isBankDay } from '../../src/core/bankdays.ts';
 import { periodOf, periodRange } from '../../src/core/period.ts';
 import { termDates } from '../../src/core/recurrence.ts';
@@ -36,6 +36,11 @@ test('dates clamp, compare and read well', () => {
   assert.equal(relative('2026-12-22', '2026-12-25'), 'för 3 dagar sedan');
   assert.ok(!isISO('2026-02-30'));
   assert.ok(!isISO('2026-2-3'));
+});
+
+test('the next date with a given day', () => {
+  assert.equal(nextWithDay(25, '2026-12-25'), '2026-12-25'); assert.equal(nextWithDay(24, '2026-12-25'), '2027-01-24');
+  assert.equal(nextWithDay(31, '2027-02-03'), '2027-02-28'); assert.equal(nextWithDay(30, '2027-02-28'), '2027-02-28'); assert.equal(nextWithDay(1, '2026-12-31'), '2027-01-01');
 });
 
 test('Swedish bank holidays', () => {

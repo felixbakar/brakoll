@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 1.3.0 – 2026-12-25
+
+- Quick start: tick the bills you have in a list, fill in amount and day, and add them all at once.
+
 ## 1.2.0 – 2026-12-25
 
 - Send bills to another phone as a link. The bills are inside the part of the link that browsers never send to a server, and a shared percentage is turned around for the receiver.

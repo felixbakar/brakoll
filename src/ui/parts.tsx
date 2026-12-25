@@ -119,12 +119,12 @@ export function CategoryIcon({ id, size = 20 }: { id: string; size?: number }) {
   return <span className="caticon"><Icon name={categoryOf(id, getState().data.settings.categories).icon} size={size} /></span>;
 }
 
-export function Page({ title, children, backTo, action }: { title: string; children: ReactNode; backTo?: string; action?: ReactNode }) {
+export function Page({ title, children, backTo, onBack, action }: { title: string; children: ReactNode; backTo?: string; onBack?: () => void; action?: ReactNode }) {
   useEffect(() => { document.title = title === 'Hem' ? 'Bra koll' : `${title} – Bra koll`; }, [title]);
   return (
     <main className="page">
       <header className={cx('page-head', backTo && 'page-sub')}>
-        {backTo && <IconButton icon="left" label="Tillbaka" onClick={() => back(backTo)} />}
+        {backTo && <IconButton icon="left" label="Tillbaka" onClick={onBack ?? (() => back(backTo))} />}
         <h1>{title}</h1>
         {action}
       </header>

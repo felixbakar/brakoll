@@ -58,6 +58,14 @@ export function isLastOfMonth(iso: ISO): boolean {
   const [y, m, d] = parts(iso);
   return d === daysInMonth(y, m);
 }
+/** The next date with that day of the month, today included. 31 means the last day. */
+export function nextWithDay(day: number, today: ISO): ISO {
+  for (let i = 0; ; i++) {
+    const [y, m] = parts(addMonths(today.slice(0, 8) + '01', i));
+    const d = make(y, m, Math.min(day, daysInMonth(y, m)));
+    if (d >= today) return d;
+  }
+}
 export function localToday(now: Date = new Date()): ISO {
   return make(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }

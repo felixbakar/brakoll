@@ -6,7 +6,6 @@ import { formatKr, formatKrRounded } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
 import { demoData } from '../data/demo.ts';
 import { enterDemo, useApp } from '../data/store.ts';
-import { BillForm, PasteSheet } from './bill-form.tsx';
 import { ScanSheet } from './scan.tsx';
 import { ForecastChart } from './charts.tsx';
 import { ImportSheet } from './import.tsx';
@@ -121,12 +120,11 @@ function Welcome() {
     <Page title="Hem">
       <div className="envelope envelope-welcome">
         <section className="slip hero">
-          <h2 className="welcome-title">Lägg in din första räkning</h2>
+          <h2 className="welcome-title">Lägg in dina räkningar</h2>
           <p className="hero-sub">Sedan ser du varje månad vad som är betalt, vad som är kvar och när det ska betalas.</p>
           <div className="welcome-actions">
-            <Button kind="main" full icon="plus" onClick={() => openSheet(<BillForm />)}>Lägg till räkning</Button>
+            <Button kind="main" full icon="list" onClick={() => go('kom-igang')}>Välj dina räkningar i en lista</Button>
             <Button full icon="qr" onClick={() => openSheet(<ScanSheet />)}>Skanna QR-koden på fakturan</Button>
-            <Button full icon="paste" onClick={() => openSheet(<PasteSheet />)}>Klistra in en faktura</Button>
             <Button full icon="upload" onClick={() => openSheet(<ImportSheet />)}>Läs in från banken</Button>
           </div>
         </section>
