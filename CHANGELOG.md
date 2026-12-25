@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 2.11.1 – 2026-12-25
+
+- Fixed: on phones the keyboard covered the bottom of a sheet, with the save button and sometimes the field being typed in. Sheets now keep to the part of the screen that can be seen.
+
 ## 2.11.0 – 2026-12-25
 
 - Free trials: say what it is, until when it is free and what it costs after that. The app counts the days, puts a reminder in the calendar and asks "keep it or cancel?" during the last week.

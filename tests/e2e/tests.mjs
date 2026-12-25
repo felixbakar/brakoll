@@ -244,6 +244,21 @@ export const tests = [
     await go(page, 'hem'); await page.getByRole('button', { name: 'Nästa månad' }).click(); await has(page.locator('.hero'), '6 450 kr'); await page.getByRole('button', { name: 'Nästa månad' }).click(); await has(page.locator('.hero'), '6 650 kr');
   }],
 
+  ['the keyboard never covers a sheet', async ({ browser, url }) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, locale: 'sv-SE', timezoneId: 'Europe/Stockholm' }), page = await ctx.newPage();
+    // A stand-in for the part of the screen a phone leaves visible, since test browsers have no keyboard.
+    await page.addInitScript(() => { const v = Object.assign(new EventTarget(), { height: innerHeight, offsetTop: 0, scale: 1 }); Object.defineProperty(window, 'visualViewport', { value: v }); window.keyboard = (h, top = 0) => { v.height = innerHeight - h; v.offsetTop = top; v.dispatchEvent(new Event('resize')); }; });
+    await page.goto(url); await add(page, 'Räkning'); const s = sheet(page), box = async (l) => l.boundingBox();
+    await s.getByRole('button', { name: /OCR, delning/ }).click();
+    for (const top of [0, 120]) for (const name of ['Namn', 'Belopp', 'OCR eller referens', 'Anteckning', 'Namn']) {
+      await s.getByLabel(name, { exact: true }).focus(); await page.evaluate((t) => window.keyboard(336, t), top); await page.waitForTimeout(80);
+      const seen = [top, top + 780 - 336], field = await box(s.getByLabel(name, { exact: true })), save = await box(s.getByRole('button', { name: 'Lägg till räkning' })), title = await box(s.locator('.sheet-title'));
+      for (const b of [field, save, title]) assert.ok(b.y >= seen[0] && b.y + b.height <= seen[1] + 1, `${name} ${top}: ${JSON.stringify(b)}`);
+      assert.ok(field.y + field.height <= save.y, `${name} is behind the button`);
+    }
+    await page.evaluate(() => window.keyboard(0)); assert.ok((await box(s.getByRole('button', { name: 'Lägg till räkning' }))).y > 650); await ctx.close();
+  }],
+
   ['the search answers questions', async ({ page, url }) => {
     await demo(page, url); await page.getByRole('button', { name: 'Sök', exact: true }).click();
     const s = sheet(page), box = s.getByRole('searchbox'), answer = s.locator('.answer');
