@@ -2,6 +2,11 @@
 
 Newest version first.
 
+## 2.13.0 – 2026-12-25
+
+- A salary that varies: when it has arrived, the start page asks what it became, so that the plan and the forecast use the real amount instead of a guess.
+- The page of an income no longer talks about price.
+
 ## 2.12.0 – 2026-12-25
 
 - Unlock with a face or a finger instead of typing the code, on phones that can. The phone does the checking and keeps the key; the app only hears yes or no. The code always works too.

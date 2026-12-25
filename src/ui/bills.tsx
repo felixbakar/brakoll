@@ -156,13 +156,13 @@ export function BillPage({ id }: { id: string }) {
   return (
     <Page title={b.name} backTo="rakningar" action={<IconButton icon="edit" label="Ändra" onClick={() => openSheet(<BillForm bill={b} />)} />}>
       <div className="tiles">
-        <div className="tile"><small>{b.variable ? 'Senast' : b.payer === 'other' ? 'Din del' : 'Pris'}</small><b className="num">{formatKr(b.variable && last ? last.amount : cashPart(b, t.amount))}</b></div>
+        <div className="tile"><small>{b.variable ? 'Senast' : b.payer === 'other' ? 'Din del' : income ? 'Belopp' : 'Pris'}</small><b className="num">{formatKr(b.variable && last ? last.amount : cashPart(b, t.amount))}</b></div>
         {times > 0 && <div className="tile"><small>{b.variable && paidYear.length ? 'Senaste 12 mån' : 'Per år'}</small><b className="num">{formatKrRounded(b.variable && paidYear.length ? sumOf(paidYear) : yearlyCost(b, today))}</b></div>}
       </div>
       <TrialNote b={b} />
       {b.paused && <p className="note"><Icon name="pause" size={18} />Pausad. Räkningen syns inte i månaderna förrän du startar den igen.</p>}
       {next && !b.paused && <Section title={income ? 'Nästa gång' : next.status === 'overdue' ? 'Försenad' : 'Nästa räkning'} tone={next.status === 'overdue' ? 'bad' : undefined}><OccList list={[next]} /></Section>}
-      {hist.length >= 2 && <Section title="Pris över tid" aside={last.amount !== first.amount ? `${last.amount > first.amount ? '+' : ''}${formatKr(last.amount - first.amount)} sedan ${formatDate(first.date, today)}` : 'Oförändrat'}><PriceChart data={hist} />{yoy && <p className="aside-line">{cap(monthName(yoy.now.date.slice(0, 7)))}: <span className="num">{formatKr(yoy.now.amount)}</span>. Samma månad året innan: <span className="num">{formatKr(yoy.then.amount)}</span>{yoy.then.amount !== yoy.now.amount && `, ${Math.abs(Math.round((yoy.now.amount / yoy.then.amount - 1) * 100))} % ${yoy.now.amount > yoy.then.amount ? 'mer' : 'mindre'} nu`}.</p>}</Section>}
+      {hist.length >= 2 && <Section title={income ? 'Över tid' : 'Pris över tid'} aside={last.amount !== first.amount ? `${last.amount > first.amount ? '+' : ''}${formatKr(last.amount - first.amount)} sedan ${formatDate(first.date, today)}` : 'Oförändrat'}><PriceChart data={hist} />{yoy && <p className="aside-line">{cap(monthName(yoy.now.date.slice(0, 7)))}: <span className="num">{formatKr(yoy.now.amount)}</span>. Samma månad året innan: <span className="num">{formatKr(yoy.then.amount)}</span>{yoy.then.amount !== yoy.now.amount && `, ${Math.abs(Math.round((yoy.now.amount / yoy.then.amount - 1) * 100))} % ${yoy.now.amount > yoy.then.amount ? 'mer' : 'mindre'} nu`}.</p>}</Section>}
       <Section title="Uppgifter"><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>
       {past.length > 0 && <Section title="Historik"><OccList list={past.slice(0, 36)} byDate /></Section>}
       <div className="actions">

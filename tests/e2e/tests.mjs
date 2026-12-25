@@ -222,6 +222,14 @@ export const tests = [
     await sheet(page).getByRole('searchbox').fill('hyr'); await has(sheet(page), 'Hyra');
   }],
 
+  ['a salary that varies asks what it became', async ({ page, url }) => {
+    await page.goto(url); const s = sheet(page), main = page.locator('main'); await add(page, 'Lön');
+    await s.getByLabel('Belopp', { exact: true }).fill('24000'); await s.getByLabel(/betalningsdag/).fill('2026-12-25'); await s.getByLabel('Namn').fill('Lön'); await s.getByRole('button', { name: 'Fler val' }).click(); await s.getByRole('switch', { name: /Beloppet varierar/ }).click();
+    await s.getByRole('button', { name: 'Lägg till inkomst' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await go(page, 'hem');
+    await main.getByRole('button', { name: /Lön har kommit/ }).click(); await has(s, 'Hur mycket kom in?'); await s.getByRole('textbox', { name: 'Lön' }).fill('26 310'); await s.getByRole('button', { name: 'Spara' }).click();
+    await has(page.locator('.toast'), '26 310 kr'); assert.equal(await main.getByText('Skriv vad det blev').count(), 0); await has(main, 'Lönen har kommit. Se planen'); await go(page, 'mer/lonedag'); await has(main, '26 310 kr kommer in');
+  }],
+
   ['a free trial asks before it starts to cost', async ({ page, url, tmp }) => {
     const { readFileSync } = await import('node:fs'), main = page.locator('main'), s = sheet(page);
     await page.goto(url); await go(page, 'mer/abonnemang'); await main.getByRole('button', { name: 'Lägg till en gratisperiod' }).click();

@@ -488,6 +488,7 @@ body:has(.sticky) .sticky { bottom: calc(var(--safe-b) + 10px); }
 .searchbox { position: relative; flex: 1; margin-bottom: 14px; }
 .searchbox .icon { position: absolute; left: 16px; top: 17px; color: var(--ink-2); pointer-events: none; z-index: 1; }
 .searchbox input { padding-left: 46px; }
+.searchbox input::-webkit-search-cancel-button { filter: grayscale(1); cursor: pointer; }
 .toolbar .btn { min-height: 54px; align-self: flex-start; }
 .iconpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 8px; margin-bottom: 16px; }
 .iconpick button { height: 50px; display: grid; place-items: center; border-radius: 16px; background: var(--card); }

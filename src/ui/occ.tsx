@@ -99,12 +99,12 @@ function Guess({ o, onUse }: { o: Occ; onUse: (v: string) => void }) {
 export function PaySheet({ occ }: { occ: Occ }) {
   const { today } = useApp();
   // A guess is never filled in: tapping straight through would turn it into history.
-  const a = useAmount(occ.estimated ? null : occ.amount);
-  const [on, setOn] = useState<string>(today);
+  const a = useAmount(occ.estimated ? null : occ.amount), settled = occ.status === 'paid';
+  const [on, setOn] = useState<string>(occ.rec?.paidOn ?? today);
   const ok = a.value !== null && a.value >= 0 && isISO(on);
   const income = occ.bill.kind === 'income';
   return (
-    <Sheet title={income ? 'Hur mycket kom in?' : occ.bill.payer === 'other' ? 'Vad blev din del?' : 'Vad blev beloppet?'} className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); void pay(occ, { amount: a.value!, on }); }}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
+    <Sheet title={income ? 'Hur mycket kom in?' : occ.bill.payer === 'other' ? 'Vad blev din del?' : 'Vad blev beloppet?'} className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); if (settled) void editOcc(occ, { amount: a.value!, paidOn: on }, `${occ.bill.name}: ${formatKr(a.value!)}`); else void pay(occ, { amount: a.value!, on }); }}>{settled ? 'Spara' : income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
       <AmountField label={occ.bill.name} value={a.text} onChange={a.setText} big error={a.text && a.value === null ? 'Skriv ett belopp, till exempel 749,50' : null} hint={occ.estimated ? <Guess o={occ} onUse={a.setText} /> : undefined} />
       <DateField label={income ? 'Kom den' : 'Betald den'} value={on} onChange={setOn} />
     </Sheet>

@@ -13,7 +13,7 @@ import { ForecastChart } from './charts.tsx';
 import { ImportSheet } from './import.tsx';
 import { InstallTip } from './install.tsx';
 import { RestoreSheet, backupAge } from './backup.tsx';
-import { OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
+import { OccList, OccSheet, PaySheet, PayRound, sumOf } from './occ.tsx';
 import { SearchSheet } from './search.tsx';
 import { inTrial, TrialNote } from './trial.tsx';
 import { Button, CategoryIcon, cx, IconButton, Page, Section, Sheet, Tile } from './parts.tsx';
@@ -81,6 +81,8 @@ export function HomePage() {
   const next = useMemo(() => occurrences(data.bills, recs, addDays(today, -7), addDays(today, 45), today, data.settings.soonDays).filter((o) => o.bill.kind === 'bill' && (o.status === 'soon' || o.status === 'upcoming')), [data, recs, today]);
   const ready = useMemo(() => freshReport(data, recs, now, today), [data, recs, now, today]);
   const payday = useMemo(() => { const p = paydayPlan(data, recs, today); return !!p && p.from <= today; }, [data, recs, today]);
+  // Money that varies was ticked off with a guess. The plan is only as good as the real amount.
+  const guessed = useMemo(() => occurrences(data.bills.filter((b) => b.kind === 'income' && b.variable), recs, addDays(today, -14), addDays(today, 7), today).filter((o) => o.status === 'paid' && o.rec?.approx), [data.bills, recs, today]);
   const fc = useMemo(() => forecast(data, recs, today, 45), [data, recs, today]);
   const tips = useMemo(() => insights(data, recs, today, { kr: formatKr, date: (d) => formatDate(d, today) }), [data, recs, today]);
 
@@ -126,7 +128,8 @@ export function HomePage() {
       </nav>
 
       <InstallTip />
-      {payday && key === now && <button type="button" className="tip" onClick={() => go('mer/lonedag')}><Icon name="coins" /><span>Lönen har kommit. <b>Se planen</b></span></button>}
+      {key === now && guessed.map((o) => <button key={o.id} type="button" className="tip" onClick={() => openSheet(<PaySheet occ={o} />)}><Icon name="coins" /><span>{o.bill.name} har kommit. <b>Skriv vad det blev</b></span></button>)}
+      {payday && !guessed.length && key === now && <button type="button" className="tip" onClick={() => go('mer/lonedag')}><Icon name="coins" /><span>Lönen har kommit. <b>Se planen</b></span></button>}
       {key === now && data.bills.filter((b) => inTrial(b, today) && diffDays(today, b.trial!) <= 7).map((b) => <TrialNote key={b.id} b={b} />)}
       {ready && key === now && <button type="button" className="tip" onClick={() => openReport(ready)}><Icon name="chart" /><span>Så gick {monthName(ready, today)}. <b>Se rapporten</b></span></button>}
 
