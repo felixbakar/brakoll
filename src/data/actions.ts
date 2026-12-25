@@ -1,5 +1,6 @@
 import { applyTerm, lastHandled, occId, partsSum, sameTerm, toAutoSettle, type Occ } from '../core/bills.ts';
 import { addDays, type ISO } from '../core/dates.ts';
+import type { Buy } from '../core/parse-buy.ts';
 import type { ParsedBill } from '../core/parse-bill.ts';
 import { termDates } from '../core/recurrence.ts';
 import { formatKr, type Ore } from '../core/money.ts';
@@ -110,6 +111,15 @@ export function saveTxnForAll(v: Omit<Txn, keyof Entity>, existing: Txn) {
 
 export function saveTxn(v: Omit<Txn, keyof Entity>, existing: Txn | null) {
   return commit([{ table: 'txns', value: existing ? { ...existing, ...v } : (fresh(v) as Txn) }], existing ? 'Ändringen är sparad' : v.kind === 'income' ? 'Inkomst tillagd' : 'Utgift tillagd');
+}
+/** Several purchases at once, from one line of text. */
+export function saveBuys(list: Buy[]) {
+  const changes = list.map((b): Change => ({ table: 'txns', value: fresh({ date: b.date, amount: b.amount, kind: 'expense' as const, category: b.category, text: b.text, hash: null }) as Txn }));
+  return commit(changes, list.length === 1 ? `${list[0].text || 'Köpet'} är tillagt` : `${list.length} köp är tillagda`);
+}
+export function setBudgets(list: { id: string; amount: Ore }[]) {
+  const { data } = getState();
+  return commit(list.map(({ id, amount }): Change => { const old = data.budgets.find((b) => b.id === id); return { table: 'budgets', value: old ? { ...old, amount, deletedAt: null } : { ...fresh({ amount }, id) } }; }), 'Budgeten är klar');
 }
 export function setBudget(category: string, amount: Ore) {
   const old = getState().data.budgets.find((b) => b.id === category);

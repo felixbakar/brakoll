@@ -7,14 +7,15 @@ import { toIcs } from '../core/ics.ts';
 import { describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
 import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
+import { roundLimit, suggestBudgets } from '../core/plan.ts';
 import { describeRule } from '../core/recurrence.ts';
 import { readBill } from '../core/validate.ts';
 import type { Bill, Entity, Goal, Loan } from '../core/types.ts';
-import { patchBill, remove, restore, setBudget, settleDebts } from '../data/actions.ts';
+import { patchBill, remove, restore, setBudget, setBudgets, settleDebts } from '../data/actions.ts';
 import { commit, fresh, newId, toast, updateSettings, useApp } from '../data/store.ts';
 import { BillLine, SearchSheet } from './bills.tsx';
 import { DebtChart } from './charts.tsx';
-import { IconButton, AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Page, Section, Segments, SelectField, Sheet, TextField, useAmount } from './parts.tsx';
+import { IconButton, AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Page, Section, Segments, SelectField, Sheet, TextField, useAmount, Tile } from './parts.tsx';
 import { closeSheet, go, openSheet } from './shell.ts';
 import { ImportSheet, RecurringList } from './import.tsx';
 import { TxnForm } from './txn.tsx';
@@ -30,26 +31,30 @@ export function MorePage() {
   const debt = data.loans.filter((l) => !l.deletedAt).reduce((s, l) => s + loanLeft(l, data, recs, today), 0);
   const saved = data.goals.filter((g) => !g.deletedAt).reduce((s, g) => s + goalSaved(g), 0);
   const trash = [...data.bills, ...data.txns, ...data.goals, ...data.loans].filter((x) => x.deletedAt && x.deletedAt > Date.now() - 60 * 864e5).length;
+  const share = owed > 0 ? `Få ${formatKrRounded(owed)}` : owed < 0 ? `Betala ${formatKrRounded(-owed)}` : 'Dela kostnader';
   return (
     <Page title="Mer" action={<IconButton icon="search" label="Sök" onClick={() => openSheet(<SearchSheet />)} />}>
-      <Section title="Pengar">
-        <div className="links">
-          <LinkRow icon="wallet" color="#ffbe3d" title="Utgifter och inkomster" text="Köp, matkassar och annat" onClick={() => go('mer/utgifter')} />
-          <LinkRow icon="slip" color="#7cc4ff" title="Kvitton och garantier" text="Öppet köp och reklamation" onClick={() => go('mer/kvitton')} />
-          <LinkRow icon="repeat" color="#ff7eb6" title="Abonnemang" value={subs.length ? `${formatKrRounded(subs.reduce((s, b) => s + yearlyCost(b, today), 0))} per år` : undefined} onClick={() => go('mer/abonnemang')} />
-          <LinkRow icon="target" color="#ffa552" title="Budget" text="Gräns per kategori" onClick={() => go('mer/budget')} />
-          <LinkRow icon="coins" color="#5fd48f" title="Sparmål" value={saved ? formatKrRounded(saved) : undefined} onClick={() => go('mer/sparmal')} />
-          <LinkRow icon="percent" color="#ff8a7a" title="Lån" value={debt ? formatKrRounded(debt) : undefined} onClick={() => go('mer/lan')} />
-          <LinkRow icon="people" color="#b49bff" title="Delat med andra" value={owed > 0 ? `Få ${formatKrRounded(owed)}` : owed < 0 ? `Betala ${formatKrRounded(-owed)}` : undefined} onClick={() => go('mer/delat')} />
-          <LinkRow icon="chart" color="#6ea8ff" title="Månadsrapport" text="Vad som kom in och vart det gick" onClick={() => go('mer/manadsrapport')} />
-          <LinkRow icon="calendar" color="#4fd1e8" title="Årskoll" text="Hela året på en sida" onClick={() => go('mer/arskoll')} />
-          <LinkRow icon="bank" color="#a9b8d4" title="Räkningskonto" text="Lika mycket varje månad" onClick={() => go('mer/rakningskonto')} />
-        </div>
-      </Section>
+      <Section title="Planera"><div className="menu">
+        <MenuTile icon="coins" color="#5fd48f" title="Lönedagsplan" note="Vad lönen ska räcka till" to="mer/lonedag" />
+        <MenuTile icon="target" color="#ffa552" title="Budget" note="Gräns per kategori" to="mer/budget" />
+        <MenuTile icon="gift" color="#ff7eb6" title="Sparmål" note={saved ? `${formatKrRounded(saved)} sparat` : 'Spara till något'} to="mer/sparmal" />
+        <MenuTile icon="bank" color="#a9b8d4" title="Räkningskonto" note="Lika mycket varje månad" to="mer/rakningskonto" />
+      </div></Section>
+      <Section title="Följ upp"><div className="menu">
+        <MenuTile icon="wallet" color="#ffbe3d" title="Utgifter" note="Köp och inkomster" to="mer/utgifter" />
+        <MenuTile icon="chart" color="#6ea8ff" title="Månadsrapport" note="Vart pengarna gick" to="mer/manadsrapport" />
+        <MenuTile icon="repeat" color="#ff7eb6" title="Abonnemang" note={subs.length ? `${formatKrRounded(subs.reduce((x, y) => x + yearlyCost(y, today), 0))} per år` : 'Vad kan du vara utan?'} to="mer/abonnemang" />
+        <MenuTile icon="calendar" color="#4fd1e8" title="Årskoll" note="Hela året på en sida" to="mer/arskoll" />
+      </div></Section>
+      <Section title="Håll reda på"><div className="menu">
+        <MenuTile icon="people" color="#b49bff" title="Delat med andra" note={share} to="mer/delat" />
+        <MenuTile icon="percent" color="#ff8a7a" title="Lån" note={debt ? `${formatKrRounded(debt)} kvar` : 'När är du skuldfri?'} to="mer/lan" />
+        <MenuTile icon="slip" color="#7cc4ff" title="Kvitton" note="Öppet köp och garanti" to="mer/kvitton" />
+        <MenuTile icon="bell" color="#ffd15c" title="Påminnelser" note="I telefonens kalender" to="mer/paminnelser" />
+      </div></Section>
       <Section title="Verktyg">
         <div className="links">
-          <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="Bocka av räkningar från en CSV-, Excel- eller PDF-fil" onClick={() => openSheet(<ImportSheet />)} />
-          <LinkRow icon="bell" color="#ffd15c" title="Påminnelser" text="Lägg räkningarna i telefonens kalender" onClick={() => go('mer/paminnelser')} />
+          <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="CSV, Excel eller PDF" onClick={() => openSheet(<ImportSheet />)} />
           <LinkRow icon="download" color="#3ddc97" title="Backup" onClick={() => go('mer/backup')} />
           <LinkRow icon="gear" color="#a9b8d4" title="Inställningar" text="Tema, kodlås, löneperiod" onClick={() => go('mer/installningar')} />
           <LinkRow icon="trash" color="#a5b8b1" title="Papperskorg" value={trash || undefined} onClick={() => go('mer/papperskorg')} />
@@ -57,6 +62,10 @@ export function MorePage() {
       </Section>
     </Page>
   );
+}
+
+function MenuTile({ icon, color, title, note, to }: { icon: string; color: string; title: string; note: string; to: string }) {
+  return <button type="button" onClick={() => go(to)}><Tile icon={icon} color={color} /><span><b>{title}</b><small>{note}</small></span></button>;
 }
 
 export function SubsPage() {
@@ -93,6 +102,21 @@ function BudgetSheet({ id }: { id: string }) {
   return <Sheet title={c.name} className="sheet-small" footer={<>{old ? <Button kind="bad" onClick={() => { closeSheet(); void setBudget(id, 0); }}>Ta bort</Button> : null}<Button kind="main" full={!old} disabled={a.value === null || a.value <= 0} onClick={() => { closeSheet(); void setBudget(id, a.value!); }}>Spara</Button></>}><AmountField label="Högst per månad" value={a.text} onChange={a.setText} big /></Sheet>;
 }
 
+/** Limits from what the user usually spends, with a bit less if they want to save. */
+function SuggestSheet({ list }: { list: { id: string; usual: number }[] }) {
+  const { data } = useApp();
+  const [less, setLess] = useState<'0' | '10' | '20'>('10'), [off, setOff] = useState<Set<string>>(new Set());
+  const at = (usual: number) => roundLimit(usual * (1 - Number(less) / 100)), picked = list.filter((x) => !off.has(x.id));
+  const save = picked.reduce((a, x) => a + Math.max(0, x.usual - at(x.usual)), 0);
+  return (
+    <Sheet title="Förslag på budget" footer={<Button kind="main" full disabled={!picked.length} onClick={() => { closeSheet(); void setBudgets(picked.map((x) => ({ id: x.id, amount: at(x.usual) }))); }}>Använd {picked.length} {picked.length === 1 ? 'gräns' : 'gränser'}</Button>}>
+      <Segments label="Hur mycket" value={less} onChange={setLess} options={[['0', 'Som vanligt'], ['10', '10 % mindre'], ['20', '20 % mindre']]} />
+      <p className="sheet-text">Räknat på vad du har handlat för de senaste månaderna.{save >= 10000 ? <> Håller du det här sparar du ungefär <b>{formatKrRounded(save)} i månaden</b>.</> : ''}</p>
+      <ul className="occs">{list.map((x) => { const on = !off.has(x.id), c = categoryOf(x.id, data.settings.categories); return <li key={x.id} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}><span className="occ-main"><CategoryIcon id={x.id} /><span className="occ-text"><b>{c.name}</b><small>Brukar bli {formatKrRounded(x.usual)}</small></span><b className="num">{formatKr(at(x.usual))}</b></span><button type="button" className="punch" aria-pressed={on} aria-label={`${c.name}, ta med`} onClick={() => { const n = new Set(off); if (on) n.add(x.id); else n.delete(x.id); setOff(n); }}><Icon name="check" size={18} /></button></li>; })}</ul>
+    </Sheet>
+  );
+}
+
 export function BudgetPage() {
   const { data, recs, today } = useApp();
   const key = periodOf(today, data.settings.periodDay), sum = summarize(data, recs, key, today);
@@ -104,6 +128,7 @@ export function BudgetPage() {
   const cats = allCategories(data.settings.categories).filter((c) => !INCOME_IDS.has(c.id));
   const limit = (id: string) => data.budgets.find((b) => b.id === id && !b.deletedAt)?.amount ?? 0;
   const withB = cats.filter((c) => limit(c.id)), without = cats.filter((c) => !limit(c.id));
+  const tips = suggestBudgets(data, today).filter((x) => !limit(x.id) && x.id !== 'ovrigt');
   const total = withB.reduce((s, c) => s + limit(c.id), 0), spent = withB.reduce((s, c) => s + (used.get(c.id) ?? 0), 0);
   const day = diffDays(sum.from, today) + 1, days = diffDays(sum.from, sum.to) + 1;
   return (
@@ -115,6 +140,7 @@ export function BudgetPage() {
           <Gauge value={u} max={l} size={92} stroke={10} tone={u > l ? 'bad' : fast ? 'warn' : 'good'} label={`${Math.round((u / l) * 100)} procent använt`}><CategoryIcon id={c.id} /></Gauge>
           <b>{c.name}</b><span className="num">{formatKrRounded(u)} av {formatKrRounded(l)}</span><small className={cx(u > l && 'minus')}>{u > l ? `${formatKrRounded(u - l)} över` : `${formatKrRounded(l - u)} kvar${fast ? ', går fort' : ''}`}</small></button></li>;
       })}</ul></Section>}
+      {tips.length > 0 && <Button full kind={withB.length ? 'plain' : 'main'} icon="target" onClick={() => openSheet(<SuggestSheet list={tips} />)}>Föreslå gränser åt mig</Button>}
       <Section title={withB.length ? 'Utan gräns' : 'Välj kategori'}><div className="links">{without.map((c) => <LinkRow key={c.id} icon={c.icon} color={categoryColor(c.id)} title={c.name} text={before.get(c.id) ? `Du brukar lägga ${formatKrRounded(before.get(c.id)! / 3)}` : undefined} value={used.get(c.id) ? formatKrRounded(used.get(c.id)!) : undefined} onClick={() => openSheet(<BudgetSheet id={c.id} />)} />)}</div></Section>
     </Page>
   );

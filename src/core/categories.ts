@@ -71,17 +71,17 @@ const KNOWN: [string, string, string?][] = [
  * "Google Play" or "Klarna" in the small print, so these are not used to read an invoice.
  */
 const SHOPS: Record<string, string> = {
-  noje: "uber eats|bolt food|wolt|espresso house|waynes|wayne's|starbucks|barista|kafé|cafe|konditori|bageri|burger king|max burgers|max hamburgare|max karlstad|mcdonald's|mc donalds|sibylla|bastard burgers|subway|kfc|pizza|pizzahut|sushi|thai|kebab|grill|gatukök|korvkiosk|restaurant|bistro|krog|pub|o'learys|olearys|pitchers|bishops arms|harrys|sf bio|bio|ticketmaster|tickster|biljettkiosken|bowling|gröna lund|liseberg|svenska spel|atg|hemmakväll|akademibokhandeln|adlibris|bokus|game",
-  mat: '7-eleven|7 eleven|pressbyrån|pressbyran|tempo|netto|matdax|matöppet|hello fresh|hellofresh|linas|too good to go|direkten|handlarn|saluhall|livs',
-  transport: 'uber|bolt|taxi|tier|lime ride|flixbus|vy|vr snabbtåg|tågab|st1|ingo|qstar|shell|tanka|aimo park|apcoa|parkster|sas|norwegian air|ryanair|wizz air|mekonomen|bilprovningen|biltvätt',
+  noje: "kaffe|fika|lunch|middag|öl|glass|korv|hamburgare|uber eats|bolt food|wolt|espresso house|waynes|wayne's|starbucks|barista|kafé|cafe|konditori|bageri|burger king|max burgers|max hamburgare|max karlstad|mcdonald's|mc donalds|sibylla|bastard burgers|subway|kfc|pizza|pizzahut|sushi|thai|kebab|grill|gatukök|korvkiosk|restaurant|bistro|krog|pub|o'learys|olearys|pitchers|bishops arms|harrys|sf bio|bio|ticketmaster|tickster|biljettkiosken|bowling|gröna lund|liseberg|svenska spel|atg|hemmakväll|akademibokhandeln|adlibris|bokus|game",
+  mat: 'mat|matvaror|livsmedel|godis|snacks|mjölk|bröd|frukt|7-eleven|7 eleven|pressbyrån|pressbyran|tempo|netto|matdax|matöppet|hello fresh|hellofresh|linas|too good to go|direkten|handlarn|saluhall|livs',
+  transport: 'buss|bussbiljett|bussen|tåg|tågbiljett|bensin|diesel|uber|bolt|taxi|tier|lime ride|flixbus|vy|vr snabbtåg|tågab|st1|ingo|qstar|shell|tanka|aimo park|apcoa|parkster|sas|norwegian air|ryanair|wizz air|mekonomen|bilprovningen|biltvätt',
   streaming: 'discovery|twitch|patreon|openai|chatgpt|anthropic|claude.ai|google play|google one|google|microsoft|epic games|roblox|riot games|blizzard|nextory|bookbeat|tidal|deezer|apple',
   internet: 'chilimobil|chili mobil|ownit|junet|stadsnät',
   el: 'skellefteå kraft|telge energi|göteborg energi|öresundskraft|jämtkraft|kraftringen|cheap energy|elbolag',
   hem: 'dollarstore|öob|ö&b|bauhaus|hornbach|byggmax|k-rauta|xl-bygg|beijer|mio|chilli|granngården|flügger|flying tiger|lagerhaus|myrorna|erikshjälpen|second hand|röda korset|normal|nordiska galleriet',
   teknik: 'kjell|kjell & company|mediamarkt|power|komplett|dustin|proshop|swappie|temu|ebay|blocket|github|banggood|mouser|digikey',
-  halsa: 'gymmet|friskis|nordic wellness|kronans|apotea|doktor24|kry|doktor.se|lyko|kicks|frisör|barber|barbershop|salong|synsam|specsavers|synoptik|actic|gymgrossisten|tandvård|optiker|naprapat|vårdcentralen|region varmland',
-  husdjur: 'musti|djurmagazinet|zoo.se|djursjukhus|evidensia|anicura|djuraffär',
-  klader: 'h&m|h & m|weekday|cubus|gina tricot|ginatricot|jack & jones|stadium|xxl|intersport|team sportia|boozt|nelly|shein|deichmann|skopunkten|din sko|dinsko|new yorker|carlings|sellpy|zara|monki|asos',
+  halsa: 'medicin|klippning|schampo|gymmet|friskis|nordic wellness|kronans|apotea|doktor24|kry|doktor.se|lyko|kicks|frisör|barber|barbershop|salong|synsam|specsavers|synoptik|actic|gymgrossisten|tandvård|optiker|naprapat|vårdcentralen|region varmland',
+  husdjur: 'kattmat|kattsand|kattgodis|hundmat|musti|djurmagazinet|zoo.se|djursjukhus|evidensia|anicura|djuraffär',
+  klader: 'kläder|skor|jacka|byxor|tröja|strumpor|h&m|h & m|weekday|cubus|gina tricot|ginatricot|jack & jones|stadium|xxl|intersport|team sportia|boozt|nelly|shein|deichmann|skopunkten|din sko|dinsko|new yorker|carlings|sellpy|zara|monki|asos',
   lan: 'santander|ikano|norion|avarda|ecster|wasa kredit|marginalen|bank norwegian|entercard|anyfin|intrum|alektum|inkasso',
   forsakring: 'gjensidige|moderna försäkringar|dina försäkringar|svedea|bliwa',
   boende: 'hyresgästföreningen',

@@ -10,7 +10,7 @@ const has = async (l, s) => {
 };
 const go = async (page, route) => { await page.evaluate((r) => { location.hash = '/' + r; }, route); await page.waitForTimeout(60); };
 const sheet = (page) => page.locator('dialog[open]').last();
-const add = async (page, what) => { await page.getByRole('button', { name: 'Lägg till', exact: true }).click(); await sheet(page).locator('.linkrow', { hasText: what }).first().click(); };
+const add = async (page, what) => { await page.getByRole('button', { name: 'Lägg till', exact: true }).click(); await sheet(page).locator('.addgrid button', { hasText: what }).first().click(); };
 /** Time for the last change to reach the disk, before a reload. */
 const saved = (page) => page.waitForTimeout(150);
 
@@ -223,6 +223,20 @@ export const tests = [
     await row(page, 'Städhjälp').locator('.occ-main').click();
     assert.equal(await sheet(page).getByRole('link', { name: 'Öppna Swish' }).getAttribute('href'), 'https://app.swish.nu/1/p/sw/?sw=46701740605&amt=600.00&msg=St%C3%A4dhj%C3%A4lp&edit=amt,msg');
     await has(sheet(page), 'Swish-nummer 070-174 06 05');
+  }],
+
+  ['several purchases from one line, and a budget from them', async ({ page, url }) => {
+    await page.goto(url); await add(page, 'Flera köp');
+    await sheet(page).getByLabel('Vad har du köpt?').fill('i går willys 245 och espresso house 45,50\nskor 899 den 20 nov'); await has(sheet(page), 'Willys tors 24 dec, mat 245 kr'); await has(sheet(page), 'Skor fre 20 nov, kläder 899 kr');
+    await sheet(page).getByRole('button', { name: 'Lägg till 3 köp' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
+    await go(page, 'mer/budget'); await page.getByRole('button', { name: 'Föreslå gränser åt mig' }).click(); await has(sheet(page), 'Brukar bli 899 kr');
+    await sheet(page).getByRole('button', { name: 'Använd 1 gräns' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await has(page.locator('.gaugecard'), '0 kr av 850 kr');
+  }],
+
+  ['the payday plan', async ({ page, url }) => {
+    await demo(page, url); await page.getByRole('button', { name: /Lönen har kommit/ }).click();
+    await has(page.locator('main'), 'Lönen kom ons 23 dec och ska räcka till sön 24 jan'); await has(page.locator('.steps'), '800 kr till Buffert');
+    await page.locator('.steps .punch').click(); await has(page.locator('.steps'), 'Klart!'); await saved(page); await go(page, 'mer/sparmal'); await has(page.locator('main'), 'Buffert');
   }],
 
   ['a bill can be paid in parts', async ({ page, url }) => {
@@ -460,7 +474,7 @@ export const tests = [
   ['the forecast and "can I afford it"', async ({ page, url }) => {
     await page.goto(url);
     await addBill(page, { name: 'Hyra', amount: '5000', due: '2026-12-28' });
-    await add(page, 'Lön eller annan');
+    await add(page, 'Lön');
     await sheet(page).getByLabel('Namn').fill('Lön'); await sheet(page).getByLabel('Belopp', { exact: true }).fill('20000'); await sheet(page).getByLabel(/betalningsdag/).fill('2027-01-25');
     await sheet(page).getByRole('button', { name: 'Lägg till inkomst' }).click(); await saved(page);
     await go(page, 'analys');
@@ -666,7 +680,7 @@ export const tests = [
 
   ['every screen fits a narrow phone and every control has a name', async ({ page, url }) => {
     await demo(page, url);
-    for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/kvitton', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/manadsrapport', 'mer/installningar']) {
+    for (const r of ['hem', 'kom-igang', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/kvitton', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/manadsrapport', 'mer/lonedag', 'mer/installningar']) {
       await go(page, r);
       const bad = await page.evaluate(() => {
         const out = [];

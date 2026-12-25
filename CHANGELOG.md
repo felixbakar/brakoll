@@ -2,6 +2,13 @@
 
 Newest version first.
 
+## 2.6.0 – 2026-12-25
+
+- Payday plan: what the next salary has to cover, step by step. Bills until the salary after that, savings and what is left per day, compared with what a day usually costs. The start page points to it when the salary has arrived.
+- Several purchases from one line of text, typed or dictated: "willys 245, kaffe 45 i går". What the app understood is shown while typing.
+- Budget limits can be suggested from the last three full months, as usual or 10 or 20 percent less.
+- The page Mer and the sheet behind the plus button are grids instead of long lists.
+
 ## 2.5.0 – 2026-12-25
 
 - Month report: what came in, where it went step by step, what changed since the month before, the largest purchases, days without a purchase, raised prices and late payments. The start page points to it when a month has ended.

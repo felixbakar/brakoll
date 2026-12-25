@@ -11,6 +11,7 @@ import { closeSheet, openSheet } from './shell.ts';
 import { AmountField, Button, CategoryIcon, DateField, Empty, Page, pickFile, Section, SelectField, Sheet, TextField, Toggle, useAmount, cx } from './parts.tsx';
 import { Icon } from './icons.tsx';
 import { Photos } from './photos.tsx';
+import { QuickSheet } from './quick.tsx';
 
 export function TxnForm({ txn, kind = 'expense', shared: startShared = false }: { txn?: Txn; kind?: 'expense' | 'income'; shared?: boolean }) {
   const { data, today } = useApp();
@@ -51,6 +52,7 @@ export function TxnForm({ txn, kind = 'expense', shared: startShared = false }: 
     <Sheet title={txn ? 'Ändra' : k === 'income' ? 'Ny engångsinkomst' : 'Ny utgift'} dirty={() => touched.current} footer={<>
       {txn && <Button kind="bad" icon="trash" onClick={() => { closeSheet(); void remove('txns', txn, txn.text || 'Posten'); }}>Ta bort</Button>}
       <Button kind="main" full={!txn} onClick={save}>{txn ? 'Spara' : k === 'income' ? 'Lägg till inkomst' : 'Lägg till utgift'}</Button></>}>
+      {!txn && k === 'expense' && !startShared && <button type="button" className="tip" onClick={() => { closeSheet(); openSheet(<QuickSheet />); }}><Icon name="edit" /><span>Flera köp? <b>Skriv eller prata in alla på en gång</b></span></button>}
       <AmountField label="Belopp" value={a.text} onChange={touch(a.setText)} big error={tried || (a.text && a.value === null) ? err : null} />
       {often.length > 0 && !text && <div className="chips chips-gap" role="group" aria-label="Köper ofta">{often.map((o) => <button key={o.text} type="button" className="chip chip-cat" style={{ '--c': categoryColor(o.category) }} onClick={() => { touch(setText)(o.text); setPicked(o.category); }}><Icon name={categoryOf(o.category, data.settings.categories).icon} size={18} />{o.text}</button>)}</div>}
       <TextField label={k === 'income' ? 'Från' : 'Var eller vad?'} value={text} onChange={touch(setText)} placeholder={k === 'income' ? 'Sålde telefon' : 'Willys'} />
