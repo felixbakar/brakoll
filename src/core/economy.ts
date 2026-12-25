@@ -1,0 +1,228 @@
+import { addDays, addMonthKey, diffDays, type ISO, type MonthKey } from './dates.ts';
+import { currentTerm, occurrences, overdue, yearlyCost, type Occ, type RecMap } from './bills.ts';
+import { categoryOf } from './categories.ts';
+import { shareOf, type Ore } from './money.ts';
+import { periodOf, periodRange } from './period.ts';
+import { timesPerYear } from './recurrence.ts';
+import type { Bill, Data, Goal } from './types.ts';
+
+export interface PeriodSummary {
+  key: MonthKey; from: ISO; to: ISO;
+  bills: Occ[]; incomes: Occ[];
+  /** Totals use the full amount: that is what leaves the account. */
+  billTotal: Ore; billPaid: Ore; billLeft: Ore; paidCount: number; activeCount: number;
+  /** My own part, after others have paid back theirs. */
+  myBills: Ore;
+  income: Ore; spent: Ore; extraIncome: Ore; saving: Ore;
+  /** Income minus my bills, spending and planned saving. */
+  left: Ore; daysLeft: number; perDay: Ore;
+}
+
+const sum = <T>(list: T[], f: (x: T) => number) => list.reduce((a, x) => a + f(x), 0);
+
+export function summarize(d: Data, recs: RecMap, key: MonthKey, today: ISO): PeriodSummary {
+  const s = d.settings;
+  const { from, to } = periodRange(key, s.periodDay);
+  const all = occurrences(d.bills, recs, from, to, today, s.soonDays);
+  const bills = all.filter((o) => o.bill.kind === 'bill');
+  const incomes = all.filter((o) => o.bill.kind === 'income');
+  const active = bills.filter((o) => o.status !== 'skipped');
+  const paid = active.filter((o) => o.status === 'paid');
+  const txns = d.txns.filter((t) => !t.deletedAt && t.date >= from && t.date <= to);
+  const billTotal = sum(active, (o) => o.amount), billPaid = sum(paid, (o) => o.amount);
+  const income = sum(incomes.filter((o) => o.status !== 'skipped'), (o) => o.mine);
+  const spent = sum(txns.filter((t) => t.kind === 'expense'), (t) => t.amount);
+  const extraIncome = sum(txns.filter((t) => t.kind === 'income'), (t) => t.amount);
+  const saving = sum(d.goals.filter((g) => !g.deletedAt && goalSaved(g) < g.target), (g) => g.monthly);
+  const myBills = sum(active, (o) => o.mine);
+  const left = income + extraIncome - myBills - spent - saving;
+  const daysLeft = today > to ? 0 : diffDays(today < from ? from : today, to) + 1;
+  return {
+    key, from, to, bills, incomes, billTotal, billPaid, billLeft: billTotal - billPaid, paidCount: paid.length, activeCount: active.length,
+    myBills, income, spent, extraIncome, saving, left, daysLeft, perDay: daysLeft > 0 ? Math.floor(left / daysLeft) : 0,
+  };
+}
+
+export const goalSaved = (g: Goal): Ore => sum(g.deposits, (x) => x.amount);
+
+export interface ForecastPoint { date: ISO; balance: Ore; events: { name: string; amount: Ore }[] }
+export interface Forecast { points: ForecastPoint[]; low: ForecastPoint; start: Ore }
+
+/** What the known balance has become today, given what was paid and logged since. */
+export function balanceToday(d: Data, recs: RecMap, today: ISO): Ore | null {
+  const b = d.settings.balance;
+  if (!b) return null;
+  let v = b.amount;
+  const billById = new Map(d.bills.map((x) => [x.id, x]));
+  for (const r of recs.values()) {
+    const bill = billById.get(r.billId);
+    if (!bill || r.deletedAt || r.status !== 'paid' || !r.paidOn) continue;
+    if (r.paidOn > b.date && r.paidOn <= today) v += (bill.kind === 'income' ? 1 : -1) * (r.amount ?? currentTerm(bill, r.nominal).amount);
+    if (r.settledOn && r.settledOn > b.date && r.settledOn <= today) v += (r.amount ?? 0) - shareOf(r.amount ?? 0, bill.share);
+  }
+  for (const t of d.txns) if (!t.deletedAt && t.date > b.date && t.date <= today) v += t.kind === 'income' ? t.amount : -t.amount;
+  return v;
+}
+
+export function forecast(d: Data, recs: RecMap, today: ISO, days: number, extra: { name: string; amount: Ore; date: ISO }[] = []): Forecast | null {
+  const start = balanceToday(d, recs, today);
+  if (start === null) return null;
+  const to = addDays(today, days);
+  const events = new Map<ISO, { name: string; amount: Ore }[]>();
+  const add = (date: ISO, name: string, amount: Ore) => {
+    const at = date < today ? today : date;
+    if (at > to) return;
+    const list = events.get(at);
+    if (list) list.push({ name, amount }); else events.set(at, [{ name, amount }]);
+  };
+  for (const o of overdue(d.bills, recs, today)) add(today, o.bill.name, -o.amount);
+  for (const o of occurrences(d.bills, recs, today, addDays(to, 7), today, d.settings.soonDays)) {
+    if (o.status === 'paid' || o.status === 'skipped') continue;
+    if (o.status === 'overdue' && o.bill.kind === 'bill') continue; // counted above
+    add(o.payBy, o.bill.name, o.bill.kind === 'income' ? o.amount : -o.amount);
+  }
+  for (const x of extra) add(x.date, x.name, x.amount);
+  const points: ForecastPoint[] = [];
+  let bal = start;
+  for (let i = 0; i <= days; i++) {
+    const date = addDays(today, i);
+    const ev = events.get(date) ?? [];
+    bal += sum(ev, (e) => e.amount);
+    if (i > 0) bal -= d.settings.dailySpend;
+    points.push({ date, balance: bal, events: ev });
+  }
+  const low = points.reduce((a, p) => (p.balance < a.balance ? p : a), points[0]);
+  return { points, low, start };
+}
+
+export interface MonthTotal { key: MonthKey; bills: Ore; spent: Ore; income: Ore }
+
+export function monthTotals(d: Data, recs: RecMap, endKey: MonthKey, count: number, today: ISO, category?: string): MonthTotal[] {
+  const out: MonthTotal[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const key = addMonthKey(endKey, -i);
+    const { from, to } = periodRange(key, d.settings.periodDay);
+    const occ = occurrences(category ? d.bills.filter((b) => b.category === category) : d.bills, recs, from, to, today).filter((o) => o.status !== 'skipped');
+    const tx = d.txns.filter((t) => !t.deletedAt && t.date >= from && t.date <= to && (!category || t.category === category));
+    out.push({
+      key,
+      bills: sum(occ.filter((o) => o.bill.kind === 'bill'), (o) => o.mine),
+      spent: sum(tx.filter((t) => t.kind === 'expense'), (t) => t.amount),
+      income: sum(occ.filter((o) => o.bill.kind === 'income'), (o) => o.mine) + sum(tx.filter((t) => t.kind === 'income'), (t) => t.amount),
+    });
+  }
+  return out;
+}
+
+/** My cost per category in a date range: bills plus spending. */
+export function byCategory(d: Data, recs: RecMap, from: ISO, to: ISO, today: ISO): { id: string; amount: Ore; bills: Ore }[] {
+  const map = new Map<string, { amount: Ore; bills: Ore }>();
+  const add = (id: string, v: Ore, bill: boolean) => {
+    const c = map.get(id) ?? { amount: 0, bills: 0 };
+    c.amount += v; if (bill) c.bills += v;
+    map.set(id, c);
+  };
+  for (const o of occurrences(d.bills, recs, from, to, today)) if (o.bill.kind === 'bill' && o.status !== 'skipped') add(o.bill.category, o.mine, true);
+  for (const t of d.txns) if (!t.deletedAt && t.kind === 'expense' && t.date >= from && t.date <= to) add(t.category, t.amount, false);
+  return [...map].map(([id, v]) => ({ id, ...v })).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
+}
+
+/** Paid amounts over time, used to spot price rises. */
+export function priceHistory(bill: Bill, recs: RecMap): { date: ISO; amount: Ore }[] {
+  const out: { date: ISO; amount: Ore }[] = [];
+  for (const r of recs.values()) {
+    if (r.billId === bill.id && r.status === 'paid' && !r.deletedAt && r.amount) out.push({ date: r.due || r.nominal, amount: r.amount });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * How much to move to a separate bill account every month so that it never runs dry,
+ * including the yearly bills. `buffer` is what must be there from the start.
+ */
+export function billAccount(d: Data, recs: RecMap, today: ISO): { monthly: Ore; buffer: Ore; count: number } {
+  const live = d.bills.filter((b) => b.kind === 'bill' && !b.deletedAt && !b.paused);
+  const yearly = sum(live, (b) => yearlyCost(b, today));
+  const monthly = Math.ceil(yearly / 12 / 1000) * 1000;
+  let bal = 0, low = 0;
+  const events = occurrences(live, recs, today, addDays(today, 365), today).filter((o) => o.status !== 'paid' && o.status !== 'skipped');
+  let paidIn = 0;
+  for (const o of events) {
+    const deposits = Math.floor(diffDays(today, o.due) / 30.44);
+    while (paidIn < deposits) { bal += monthly; paidIn++; }
+    bal -= o.amount;
+    low = Math.min(low, bal);
+  }
+  return { monthly, buffer: Math.ceil(-low / 1000) * 1000, count: live.filter((b) => timesPerYear(currentTerm(b, today).unit, currentTerm(b, today).every) > 0).length };
+}
+
+/** Bills others owe me for: paid, shared and not yet settled. */
+export function owedToMe(d: Data, recs: RecMap, today: ISO): { occ: Occ; amount: Ore }[] {
+  const shared = d.bills.filter((b) => b.kind === 'bill' && !b.deletedAt && b.share < 100);
+  if (!shared.length) return [];
+  const first = shared.reduce((a, b) => (b.terms[0].start < a ? b.terms[0].start : a), today);
+  return occurrences(shared, recs, first, addDays(today, 60), today)
+    .filter((o) => o.status === 'paid' && !o.rec?.settledOn && o.amount - o.mine > 0)
+    .map((occ) => ({ occ, amount: occ.amount - occ.mine }));
+}
+
+export interface Insight { id: string; tone: 'bad' | 'warn' | 'good' | 'info'; title: string; body: string; go?: string }
+
+export interface InsightText { kr: (o: Ore) => string; date: (d: ISO) => string }
+
+export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Insight[] {
+  const out: Insight[] = [];
+  const live = d.bills.filter((b) => b.kind === 'bill' && !b.deletedAt && !b.paused);
+
+  const fc = forecast(d, recs, today, 45);
+  if (fc && fc.low.balance < d.settings.floor) {
+    out.push({ id: 'low', tone: 'bad', title: `Kontot är nere på ${t.kr(Math.round(fc.low.balance / 100) * 100)} ${t.date(fc.low.date)}`,
+      body: d.settings.floor > 0 ? `Det är under din gräns på ${t.kr(d.settings.floor)}.` : 'Räkna med att flytta en räkning eller föra över pengar innan dess.', go: 'analys' });
+  }
+  for (const b of live) {
+    const h = priceHistory(b, recs);
+    if (h.length >= 2 && !b.variable) {
+      const last = h[h.length - 1], prev = h[h.length - 2];
+      if (last.amount > prev.amount * 1.02 && diffDays(last.date, today) < 60) {
+        const times = timesPerYear(currentTerm(b, today).unit, currentTerm(b, today).every);
+        const extra = times ? ` Det blir ${t.kr(Math.round((last.amount - prev.amount) * times / 100) * 100)} mer per år.` : '';
+        out.push({ id: 'price-' + b.id, tone: 'warn', title: `${b.name} har höjts`, body: `Från ${t.kr(prev.amount)} till ${t.kr(last.amount)}.${extra}`, go: 'bill/' + b.id });
+      }
+    }
+    if (h.length >= 4 && b.variable) {
+      const last = h[h.length - 1], before = h.slice(-7, -1);
+      const avg = sum(before, (x) => x.amount) / before.length;
+      if (last.amount > avg * 1.3 && diffDays(last.date, today) < 40) {
+        out.push({ id: 'spike-' + b.id, tone: 'warn', title: `${b.name} var högre än vanligt`, body: `${t.kr(last.amount)} mot ${t.kr(Math.round(avg / 100) * 100)} i snitt.`, go: 'bill/' + b.id });
+      }
+    }
+    if (b.bindingUntil) {
+      const days = diffDays(today, b.bindingUntil);
+      const notice = (b.noticeMonths ?? 0) * 30;
+      if (days >= 0 && days - notice <= 30) {
+        out.push({ id: 'bind-' + b.id, tone: 'info', title: `${b.name}: bindningstiden går ut ${t.date(b.bindingUntil)}`,
+          body: b.noticeMonths ? `Uppsägningstiden är ${b.noticeMonths} mån. Bestäm dig nu om du vill byta.` : 'Jämför priser innan dess.', go: 'bill/' + b.id });
+      }
+    }
+  }
+  // Large and rare bills hurt because nobody sees them coming.
+  for (const o of occurrences(live, recs, addDays(today, 15), addDays(today, 75), today)) {
+    const term = currentTerm(o.bill, o.nominal);
+    if (o.status === 'paid' || o.status === 'skipped' || timesPerYear(term.unit, term.every) > 4 || o.amount < 50_000) continue;
+    const weeks = Math.max(1, Math.floor(diffDays(today, o.payBy) / 7));
+    out.push({ id: 'rare-' + o.id, tone: 'info', title: `${o.bill.name} på ${t.kr(o.amount)} kommer ${t.date(o.due)}`, body: `Lägg undan ${t.kr(Math.ceil(o.mine / weeks / 100) * 100)} i veckan så är den täckt.`, go: 'bill/' + o.bill.id });
+  }
+  const owed = owedToMe(d, recs, today);
+  if (owed.length) {
+    out.push({ id: 'owed', tone: 'info', title: `${d.settings.partner || 'Andra'} är skyldig dig ${t.kr(sum(owed, (x) => x.amount))}`, body: `För ${owed.length} ${owed.length === 1 ? 'delad räkning' : 'delade räkningar'} som du har betalat.`, go: 'mer/delat' });
+  }
+  for (const b of d.budgets) {
+    if (b.deletedAt || !b.amount) continue;
+    const key = periodOf(today, d.settings.periodDay);
+    const { from, to } = periodRange(key, d.settings.periodDay);
+    const used = sum(d.txns.filter((x) => !x.deletedAt && x.kind === 'expense' && x.category === b.id && x.date >= from && x.date <= to), (x) => x.amount);
+    if (used > b.amount) out.push({ id: 'budget-' + b.id, tone: 'warn', title: `Budgeten för ${categoryOf(b.id, d.settings.categories).name.toLowerCase()} är slut`, body: `${t.kr(used)} av ${t.kr(b.amount)}.`, go: 'mer/budget' });
+  }
+  const rank = { bad: 0, warn: 1, info: 2, good: 3 };
+  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+}

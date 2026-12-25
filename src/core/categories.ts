@@ -1,0 +1,75 @@
+import type { CustomCategory } from './types.ts';
+
+export interface Category { id: string; name: string; icon: string }
+
+export const CATEGORIES: Category[] = [
+  { id: 'boende', name: 'Boende', icon: 'home' },
+  { id: 'el', name: 'El och värme', icon: 'bolt' },
+  { id: 'internet', name: 'Internet och mobil', icon: 'wifi' },
+  { id: 'forsakring', name: 'Försäkring', icon: 'shield' },
+  { id: 'streaming', name: 'Streaming och spel', icon: 'play' },
+  { id: 'mat', name: 'Mat', icon: 'basket' },
+  { id: 'transport', name: 'Transport', icon: 'bus' },
+  { id: 'lan', name: 'Lån och krediter', icon: 'percent' },
+  { id: 'halsa', name: 'Hälsa', icon: 'heart' },
+  { id: 'husdjur', name: 'Husdjur', icon: 'paw' },
+  { id: 'hem', name: 'Hem och växter', icon: 'leaf' },
+  { id: 'teknik', name: 'Teknik', icon: 'chip' },
+  { id: 'noje', name: 'Nöje och uteliv', icon: 'cup' },
+  { id: 'klader', name: 'Kläder', icon: 'shirt' },
+  { id: 'myndighet', name: 'Skatt och avgifter', icon: 'bank' },
+  { id: 'ovrigt', name: 'Övrigt', icon: 'dots' },
+  { id: 'lon', name: 'Lön', icon: 'coins' },
+  { id: 'bidrag', name: 'Bidrag och ersättning', icon: 'coins' },
+  { id: 'annan-inkomst', name: 'Annan inkomst', icon: 'coins' },
+];
+
+export const INCOME_IDS = new Set(['lon', 'bidrag', 'annan-inkomst']);
+
+export function allCategories(custom: CustomCategory[]): Category[] {
+  return [...CATEGORIES.filter((c) => !INCOME_IDS.has(c.id)), ...custom, ...CATEGORIES.filter((c) => INCOME_IDS.has(c.id))];
+}
+
+export function categoryOf(id: string, custom: CustomCategory[]): Category {
+  return CATEGORIES.find((c) => c.id === id) ?? custom.find((c) => c.id === id) ?? { id, name: 'Övrigt', icon: 'dots' };
+}
+
+/** Known names → category. Matched as whole words against bank rows and pasted invoices. */
+const KNOWN: [string, string, string?][] = [
+  ['karlstads bostads', 'boende', 'Karlstads Bostads AB'], ['kbab', 'boende', 'KBAB'], ['hsb', 'boende', 'HSB'], ['riksbyggen', 'boende', 'Riksbyggen'], ['hyra', 'boende', 'Hyra'], ['hyresavi', 'boende'], ['bostad', 'boende'], ['bostadsrätt', 'boende'],
+  ['karlstads energi', 'el', 'Karlstads Energi'], ['karlstads el', 'el', 'Karlstads El- och Stadsnät'], ['vattenfall', 'el', 'Vattenfall'], ['ellevio', 'el', 'Ellevio'], ['fortum', 'el', 'Fortum'], ['e.on', 'el', 'E.ON'], ['eon', 'el', 'E.ON'], ['tibber', 'el', 'Tibber'], ['godel', 'el', 'GodEl'], ['bixia', 'el', 'Bixia'], ['göta energi', 'el', 'Göta Energi'], ['greenely', 'el', 'Greenely'], ['elräkning', 'el'], ['elnät', 'el'], ['elhandel', 'el'], ['fjärrvärme', 'el'], ['el', 'el', 'El'],
+  ['telia', 'internet', 'Telia'], ['tele2', 'internet', 'Tele2'], ['telenor', 'internet', 'Telenor'], ['comviq', 'internet', 'Comviq'], ['hallon', 'internet', 'Hallon'], ['vimla', 'internet', 'Vimla'], ['fello', 'internet', 'Fello'], ['halebop', 'internet', 'Halebop'], ['bredband2', 'internet', 'Bredband2'], ['bahnhof', 'internet', 'Bahnhof'], ['bredbandsbolaget', 'internet'], ['bredband', 'internet', 'Bredband'], ['hi3g', 'internet', 'Tre'], ['mobilabonnemang', 'internet'], ['mobil', 'internet', 'Mobil'], ['internet', 'internet', 'Internet'],
+  ['länsförsäkringar', 'forsakring', 'Länsförsäkringar'], ['folksam', 'forsakring', 'Folksam'], ['trygg-hansa', 'forsakring', 'Trygg-Hansa'], ['trygg hansa', 'forsakring', 'Trygg-Hansa'], ['if skadeförsäkring', 'forsakring', 'If'], ['hedvig', 'forsakring', 'Hedvig'], ['agria', 'husdjur', 'Agria'], ['ica försäkring', 'forsakring', 'ICA Försäkring'], ['hemförsäkring', 'forsakring', 'Hemförsäkring'], ['kattförsäkring', 'husdjur', 'Kattförsäkring'], ['försäkring', 'forsakring', 'Försäkring'],
+  ['netflix', 'streaming', 'Netflix'], ['spotify', 'streaming', 'Spotify'], ['hbo', 'streaming', 'HBO Max'], ['disney', 'streaming', 'Disney+'], ['viaplay', 'streaming', 'Viaplay'], ['tv4', 'streaming', 'TV4 Play'], ['youtube', 'streaming', 'YouTube Premium'], ['playstation', 'streaming', 'PlayStation'], ['xbox', 'streaming', 'Xbox'], ['nintendo', 'streaming', 'Nintendo'], ['steam', 'streaming', 'Steam'], ['apple.com/bill', 'streaming', 'Apple'], ['icloud', 'streaming', 'iCloud'], ['storytel', 'streaming', 'Storytel'], ['allente', 'streaming', 'Allente'], ['crunchyroll', 'streaming', 'Crunchyroll'],
+  ['ica', 'mat', 'ICA'], ['willys', 'mat', 'Willys'], ['coop', 'mat', 'Coop'], ['hemköp', 'mat', 'Hemköp'], ['lidl', 'mat', 'Lidl'], ['city gross', 'mat', 'City Gross'], ['mathem', 'mat', 'Mathem'], ['matkasse', 'mat', 'Matkasse'],
+  ['karlstadsbuss', 'transport', 'Karlstadsbuss'], ['värmlandstrafik', 'transport', 'Värmlandstrafik'], ['busskort', 'transport', 'Busskort'], ['sj', 'transport', 'SJ'], ['circle k', 'transport', 'Circle K'], ['okq8', 'transport', 'OKQ8'], ['preem', 'transport', 'Preem'], ['parkering', 'transport'], ['easypark', 'transport', 'EasyPark'], ['voi', 'transport', 'Voi'],
+  ['klarna', 'lan', 'Klarna'], ['csn', 'lan', 'CSN'], ['centrala studiestödsnämnden', 'lan', 'CSN'], ['qliro', 'lan', 'Qliro'], ['resurs bank', 'lan', 'Resurs Bank'], ['svea', 'lan', 'Svea'], ['riverty', 'lan', 'Riverty'], ['walley', 'lan', 'Walley'], ['bolån', 'lan', 'Bolån'], ['billån', 'lan', 'Billån'], ['privatlån', 'lan', 'Privatlån'], ['lån', 'lan', 'Lån'], ['avbetalning', 'lan'],
+  ['apotek', 'halsa'], ['apoteket', 'halsa', 'Apoteket'], ['tandläkare', 'halsa', 'Tandläkare'], ['folktandvården', 'halsa', 'Folktandvården'], ['vårdcentral', 'halsa', 'Vårdcentral'], ['region värmland', 'halsa', 'Region Värmland'], ['sats', 'halsa', 'SATS'], ['nordic wellness', 'halsa', 'Nordic Wellness'], ['friskis', 'halsa', 'Friskis&Svettis'], ['gym', 'halsa', 'Gym'],
+  ['arken zoo', 'husdjur', 'Arken Zoo'], ['vetzoo', 'husdjur', 'VetZoo'], ['zooplus', 'husdjur', 'Zooplus'], ['veterinär', 'husdjur', 'Veterinär'], ['djurförsäkring', 'husdjur', 'Djurförsäkring'], ['kattmat', 'husdjur'],
+  ['ikea', 'hem', 'IKEA'], ['plantagen', 'hem', 'Plantagen'], ['blomsterlandet', 'hem', 'Blomsterlandet'], ['jysk', 'hem', 'JYSK'], ['rusta', 'hem', 'Rusta'], ['jula', 'hem', 'Jula'], ['biltema', 'hem', 'Biltema'], ['clas ohlson', 'hem', 'Clas Ohlson'],
+  ['electrokit', 'teknik', 'Electrokit'], ['elgiganten', 'teknik', 'Elgiganten'], ['netonnet', 'teknik', 'NetOnNet'], ['webhallen', 'teknik', 'Webhallen'], ['inet', 'teknik', 'Inet'], ['aliexpress', 'teknik', 'AliExpress'], ['alibaba', 'teknik', 'Alibaba'], ['amazon', 'teknik', 'Amazon'], ['tradera', 'teknik', 'Tradera'],
+  ['foodora', 'noje', 'Foodora'], ['max', 'noje', 'Max'], ['mcdonalds', 'noje', "McDonald's"], ['restaurang', 'noje'], ['pizzeria', 'noje'], ['systembolaget', 'noje', 'Systembolaget'], ['filmstaden', 'noje', 'Filmstaden'], ['café', 'noje'],
+  ['hm', 'klader', 'H&M'], ['zalando', 'klader', 'Zalando'], ['kappahl', 'klader', 'KappAhl'], ['lindex', 'klader', 'Lindex'], ['dressmann', 'klader', 'Dressmann'], ['vinted', 'klader', 'Vinted'],
+  ['skatteverket', 'myndighet', 'Skatteverket'], ['kronofogden', 'myndighet', 'Kronofogden'], ['transportstyrelsen', 'myndighet', 'Transportstyrelsen'], ['a-kassa', 'myndighet', 'A-kassa'], ['a-kassan', 'myndighet', 'A-kassan'],
+];
+
+const LETTER = 'a-z0-9åäöéü';
+const compiled = KNOWN.map(([word, category, name]) => ({
+  re: new RegExp(`(^|[^${LETTER}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^${LETTER}])`, 'i'),
+  category, name: name ?? null,
+}));
+
+export interface Guess { category: string; name: string | null }
+
+export function guessCategory(text: string, rules: { match: string; category: string }[] = []): Guess | null {
+  const low = text.toLowerCase();
+  for (const r of rules) if (r.match && low.includes(r.match)) return { category: r.category, name: null };
+  for (const k of compiled) if (k.re.test(low)) return { category: k.category, name: k.name };
+  return null;
+}
+
+/** The part of a bank text worth remembering: first words without numbers and dates. */
+export function ruleKey(text: string): string {
+  return text.toLowerCase().replace(/(kortköp|köp|swish|autogiro|betalning|bg|pg|överföring)\b/g, ' ')
+    .replace(/[^a-zåäöéü&\s]/g, ' ').split(/\s+/).filter((w) => w.length > 1).slice(0, 2).join(' ').trim();
+}

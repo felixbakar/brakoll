@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applyTerm, lastHandled, nextOpen, occurrences, overdue, toAutoSettle, yearlyCost } from '../../src/core/bills.ts';
+import { bill, data, rec, recMap } from './helpers.ts';
+import { balanceToday, billAccount, byCategory, forecast, insights, monthTotals, owedToMe, summarize } from '../../src/core/economy.ts';
+import { payoffPlan } from '../../src/core/loans.ts';
+import { toIcs } from '../../src/core/ics.ts';
+
+const T = '2026-12-25';
+const kr = (n: number) => n * 100;
+
+test('status follows the last safe bank day', () => {
+  const b = bill({ start: '2026-12-27' }); // a Sunday after three bank holidays
+  const [o] = occurrences([b], recMap(), '2026-12-01', '2026-12-31', '2026-12-20');
+  assert.equal(o.payBy, '2026-12-23');
+  assert.equal(o.status, 'soon');
+  const auto = occurrences([bill({ start: '2026-12-27', method: 'autogiro' })], recMap(), '2026-12-01', '2026-12-31', '2026-12-28')[0];
+  assert.equal(auto.payBy, '2026-12-28');
+  assert.equal(auto.status, 'soon');
+  const manual = occurrences([b], recMap(), '2026-12-01', '2026-12-31', '2026-12-28')[0];
+  assert.equal(manual.status, 'overdue');
+  const income = occurrences([bill({ kind: 'income', start: '2026-12-25' })], recMap(), '2026-12-01', '2026-12-31', T)[0];
+  assert.equal(income.payBy, '2026-12-23');
+});
+
+test('old unpaid bills stay visible until handled', () => {
+  const b = bill({ start: '2026-10-28' });
+  assert.deepEqual(overdue([b], recMap(), T).map((o) => o.nominal), ['2026-10-28', '2026-11-28']);
+  assert.deepEqual(overdue([b], recMap(rec('b1', '2026-10-28')), T).map((o) => o.nominal), ['2026-11-28']);
+  assert.equal(nextOpen(b, recMap(rec('b1', '2026-10-28'), rec('b1', '2026-11-28')), T)!.nominal, '2026-12-28');
+});
+
+test('a new price never rewrites what was paid', () => {
+  const b = bill({ start: '2026-10-28', amount: kr(100) });
+  const recs = recMap(rec('b1', '2026-10-28', { amount: kr(100) }), rec('b1', '2026-11-28', { amount: kr(100) }));
+  const handled = lastHandled(b, recs);
+  assert.equal(handled, '2026-11-28');
+  const next = { ...b, terms: applyTerm(b, { start: '2026-12-30', unit: 'month', every: 1, amount: kr(120) }, handled) };
+  const list = occurrences([next], recs, '2026-10-01', '2027-02-28', T);
+  assert.deepEqual(list.map((o) => [o.due, o.amount]), [['2026-10-28', kr(100)], ['2026-11-28', kr(100)], ['2026-12-30', kr(120)], ['2027-01-30', kr(120)], ['2027-02-28', kr(120)]]);
+  // Without history the term is simply replaced.
+  assert.equal(applyTerm(b, { start: '2027-01-01', unit: 'month', every: 1, amount: 1 }, null).length, 1);
+});
+
+test('the wanted day survives a new price in February', () => {
+  const b = bill({ start: '2027-01-31' });
+  const recs = recMap(rec('b1', '2027-01-31', { amount: kr(100) }));
+  const next = { ...b, terms: applyTerm(b, { start: '2027-02-28', unit: 'month', every: 1, day: 31, amount: kr(120) }, '2027-01-31') };
+  assert.deepEqual(occurrences([next], recs, '2027-01-01', '2027-04-30', T).map((o) => o.due), ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+});
+
+test('paid history survives when its schedule is gone', () => {
+  const b = bill({ start: '2026-12-15' });
+  const recs = recMap(rec('b1', '2026-11-03', { amount: kr(77) }));
+  assert.equal(occurrences([b], recs, '2026-11-01', '2026-11-30', T)[0].amount, kr(77));
+});
+
+test('moved due dates, one-time amounts, skipping, ending and pausing', () => {
+  const b = bill({ start: '2026-11-28' });
+  const moved = recMap(rec('b1', '2026-11-28', { status: null, due: '2026-12-10', amount: kr(55) }));
+  const list = occurrences([b], moved, '2026-12-01', '2026-12-31', '2026-12-01');
+  assert.deepEqual(list.map((o) => [o.due, o.amount]), [['2026-12-10', kr(55)], ['2026-12-28', kr(100)]]);
+  assert.equal(occurrences([{ ...b, end: '2026-12-01' }], recMap(), '2026-12-01', '2027-12-31', T).length, 0);
+  assert.equal(occurrences([{ ...b, paused: true }], recMap(rec('b1', '2026-11-28')), '2026-11-01', '2027-12-31', T).length, 1);
+});
+
+test('automatic bills settle themselves on the draw day', () => {
+  const b = bill({ start: '2026-11-28', method: 'autogiro', autoMark: true }); // Saturday, drawn Monday 30
+  assert.deepEqual(toAutoSettle([b], recMap(), '2026-11-29').map((o) => o.nominal), []);
+  assert.deepEqual(toAutoSettle([b], recMap(), '2026-11-30').map((o) => o.payBy), ['2026-11-30']);
+  assert.deepEqual(toAutoSettle([b], recMap(rec('b1', '2026-11-28', { status: 'skipped' })), '2026-12-30').map((o) => o.nominal), ['2026-12-28']);
+});
+
+test('the month adds up', () => {
+  const d = data({
+    bills: [bill({ id: 'h', start: '2026-12-28', amount: kr(6000), share: 50 }), bill({ id: 'e', name: 'El', start: '2026-12-10', amount: kr(700) }), bill({ id: 'l', kind: 'income', start: '2026-12-25', amount: kr(20000) })],
+    txns: [{ id: 't', date: '2026-12-05', amount: kr(500), kind: 'expense', category: 'mat', text: 'ICA' }],
+    goals: [{ id: 'g', name: 'Resa', target: kr(10000), monthly: kr(1000), deposits: [] }],
+  });
+  const s = summarize(d, recMap(rec('e', '2026-12-10', { amount: kr(700) })), '2026-12', T);
+  assert.equal(s.billTotal, kr(6700)); assert.equal(s.billPaid, kr(700)); assert.equal(s.billLeft, kr(6000));
+  assert.equal(s.myBills, kr(3700));
+  assert.equal(s.left, kr(20000 - 3700 - 500 - 1000));
+  assert.equal(s.daysLeft, 7);
+});
+
+test('the forecast finds the lowest point and counts nothing twice', () => {
+  const d = data({
+    bills: [bill({ id: 'h', start: '2026-11-28', amount: kr(5000) }), bill({ id: 'l', kind: 'income', start: '2027-01-25', amount: kr(20000) })],
+    settings: { balance: { amount: kr(8000), date: '2026-12-20' }, dailySpend: 0 },
+    txns: [{ id: 't', date: '2026-12-22', amount: kr(300), kind: 'expense', category: 'mat', text: '' }, { id: 't2', date: '2026-12-20', amount: kr(999), kind: 'expense', category: 'mat', text: '' }],
+  });
+  const recs = recMap(rec('h', '2026-11-28', { paidOn: '2026-12-21', amount: kr(5000) }));
+  assert.equal(balanceToday(d, recs, T), kr(2700));
+  const f = forecast(d, recs, T, 60)!;
+  assert.equal(f.low.balance, kr(-2300));
+  assert.equal(f.low.date, '2026-12-28');
+  assert.equal(f.points.at(-1)!.balance, kr(2700 - 5000 + 20000 - 5000)); // 28 Jan too
+  const g = forecast(d, recMap(), T, 1)!; // unpaid November bill hits today
+  assert.equal(g.points[0].balance, kr(7700 - 5000));
+  assert.equal(forecast(data(), recMap(), T, 10), null);
+});
+
+test('insights point at real changes', () => {
+  const d = data({ bills: [bill({ id: 'n', name: 'Netflix', start: '2026-10-05', amount: kr(149) })], settings: {} });
+  const recs = recMap(rec('n', '2026-10-05', { amount: kr(129) }), rec('n', '2026-11-05', { amount: kr(129) }), rec('n', '2026-12-05', { amount: kr(149) }));
+  const list = insights(d, recs, T, { kr: String, date: String });
+  assert.equal(list.length, 1);
+  assert.match(list[0].title, /Netflix har höjts/);
+  assert.match(list[0].body, /24000/); // 20 kr × 12
+});
+
+test('shared bills are owed until settled', () => {
+  const d = data({ bills: [bill({ id: 'h', start: '2026-11-28', amount: kr(6001), share: 50, shareWith: 'Sara' })] });
+  const r = rec('h', '2026-11-28', { amount: kr(6001) });
+  assert.equal(owedToMe(d, recMap(r), T)[0].amount, 600100 - 300050);
+  assert.equal(owedToMe(d, recMap({ ...r, settledOn: '2026-12-01' }), T).length, 0);
+});
+
+test('statistics cover bills and spending', () => {
+  const d = data({ bills: [bill({ id: 'h', start: '2026-10-28', amount: kr(1000) })], txns: [{ id: 't', date: '2026-12-05', amount: kr(500), kind: 'expense', category: 'boende', text: '' }] });
+  assert.deepEqual(monthTotals(d, recMap(), '2026-12', 4, T).map((m) => m.bills), [0, kr(1000), kr(1000), kr(1000)]);
+  assert.deepEqual(byCategory(d, recMap(), '2026-12-01', '2026-12-31', T), [{ id: 'boende', amount: kr(1500), bills: kr(1000) }]);
+  assert.equal(yearlyCost(d.bills[0], T), kr(12000));
+});
+
+test('a bill account with the suggested buffer never goes below zero', () => {
+  const d = data({ bills: [bill({ id: 'a', start: '2027-01-15', amount: kr(3600), every: 12 }), bill({ id: 'b', start: '2026-12-28', amount: kr(500) })] });
+  const a = billAccount(d, recMap(), T);
+  assert.equal(a.monthly, kr(800));
+  let bal = a.buffer, n = 0;
+  for (const o of occurrences(d.bills, recMap(), T, '2027-12-25', T)) {
+    const m = Math.floor((Date.parse(o.due) - Date.parse(T)) / 864e5 / 30.44);
+    while (n < m) { bal += a.monthly; n++; }
+    bal -= o.amount;
+    assert.ok(bal >= 0, `${o.due}: ${bal}`);
+  }
+});
+
+test('loan plans: extra money helps, avalanche costs least', () => {
+  const base = { createdAt: 0, updatedAt: 0, asOf: T, fee: 0 };
+  const loans = [{ ...base, id: 'a', name: 'Kort', balance: kr(10000), rate: 20, payment: kr(500) }, { ...base, id: 'b', name: 'Bil', balance: kr(5000), rate: 5, payment: kr(300) }];
+  const none = payoffPlan(loans, 0, 'avalanche', T), ava = payoffPlan(loans, kr(500), 'avalanche', T), snow = payoffPlan(loans, kr(500), 'snowball', T);
+  assert.ok(none.possible && ava.months < none.months && ava.interest < none.interest);
+  assert.ok(ava.interest <= snow.interest);
+  assert.ok(snow.loans.find((l) => l.id === 'b')!.months <= ava.loans.find((l) => l.id === 'b')!.months);
+  assert.equal(payoffPlan([{ ...loans[0], payment: kr(100) }], 0, 'avalanche', T).possible, false);
+  const noInterest = payoffPlan([{ ...loans[1], rate: 0 }], 0, 'avalanche', T);
+  assert.equal(noInterest.months, 17); assert.equal(noInterest.interest, 0);
+});
+
+test('calendar file is valid and reminds at nine', () => {
+  const o = occurrences([bill({ name: 'Hyra, el; och åäö som är ett väldigt långt namn på en räkning för att rader ska brytas', start: '2027-01-04', ocr: '123455' })], recMap(), T, '2027-01-31', T);
+  const ics = toIcs(o, 1, Date.UTC(2026, 11, 25));
+  assert.ok(ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75));
+  assert.match(ics, /DTSTART;VALUE=DATE:20270104/);
+  assert.match(ics, /TRIGGER:-P0DT15H/);
+  assert.match(ics.replace(/\r\n /g, ''), /Hyra\\, el\\; och åäö/);
+  assert.match(toIcs(o, 0, 0), /TRIGGER:PT9H/);
+  assert.match(toIcs(o, 3, 0), /TRIGGER:-P2DT15H/);
+});

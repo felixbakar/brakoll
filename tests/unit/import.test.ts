@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseBill } from '../../src/core/parse-bill.ts';
+import { checkOcr, luhnValid, readGiro } from '../../src/core/ocr.ts';
+import { decodeText, findRecurring, matchRows, parseCsv, readTable } from '../../src/core/bankfile.ts';
+import { readXlsx } from '../../src/core/xlsx.ts';
+import { guessCategory } from '../../src/core/categories.ts';
+import { occurrences } from '../../src/core/bills.ts';
+import { makeBackup, openBackup, BackupError } from '../../src/core/backup.ts';
+import { mergeData, readData } from '../../src/core/validate.ts';
+import { toCsv } from '../../src/core/export-csv.ts';
+import { bill, data, rec, recMap } from './helpers.ts';
+
+const T = '2026-12-25';
+
+test('check digits and giro numbers', () => {
+  assert.ok(luhnValid('1234567897')); assert.ok(!luhnValid('1234567890'));
+  assert.equal(checkOcr('1234 5678 97'), 'ok'); assert.equal(checkOcr('1234567890'), 'suspicious'); assert.equal(checkOcr('Faktura 12'), 'text'); assert.equal(checkOcr(''), 'empty');
+  assert.deepEqual(readGiro('5050-1055'), { kind: 'bankgiro', formatted: '5050-1055', valid: true });
+  assert.equal(readGiro('bg 50501055')!.formatted, '5050-1055');
+  assert.equal(readGiro('90 20 03-3')!.kind, 'plusgiro');
+  assert.equal(readGiro('pg 9020033')!.formatted, '90 20 03-3');
+});
+
+test('a full invoice', () => {
+  const p = parseBill(`Karlstads Energi AB
+Org.nr 556071-6085   Telefon 054-540 71 00
+Fakturadatum 2026-12-08
+Fakturanummer 88123
+Elförbrukning 412 kWh   Pris 95,20 öre
+Moms 149,80
+Att betala: 749,50 kr
+Förfallodatum: 2026-12-30
+Bankgiro 5050-1055
+OCR-nummer 1234 5678 97`, T);
+  assert.equal(p.name, 'Karlstads Energi'); assert.equal(p.category, 'el'); assert.equal(p.amount, 74950); assert.equal(p.due, '2026-12-30');
+  assert.equal(p.ocr, '1234567897'); assert.equal(p.giro, '5050-1055');
+  assert.equal(p.found.length, 5);
+});
+
+test('labels on their own rows, as Live Text gives them', () => {
+  const p = parseBill('Telia Sverige AB\nOCR\n1234567897\nBankgiro\n5050-1055\nBelopp att betala\n399,00\nOss tillhanda senast\n31 december 2026', T);
+  assert.equal(p.name, 'Telia'); assert.equal(p.amount, 39900); assert.equal(p.due, '2026-12-31'); assert.equal(p.ocr, '1234567897'); assert.equal(p.giro, '5050-1055');
+});
+
+test('the machine line on a payment slip', () => {
+  const p = parseBill('#  1234567897 #   1249 00 3 >   50501055#41#', T);
+  assert.equal(p.amount, 124900); assert.equal(p.ocr, '1234567897'); assert.equal(p.giro, '5050-1055');
+});
+
+test('the QR code on an invoice', () => {
+  const p = parseBill('{"uqr":1,"tp":1,"nme":"Vattenfall AB","iref":"1234567897","idt":"20261201","ddt":"20270115","due":512.5,"pt":"BG","acc":"5050-1055"}', T);
+  assert.deepEqual([p.name, p.amount, p.due, p.ocr, p.giro, p.category], ['Vattenfall AB', 51250, '2027-01-15', '1234567897', '5050-1055', 'el']);
+});
+
+test('short notes', () => {
+  const a = parseBill('hyra 6 450 kr 31 dec varje månad', T);
+  assert.deepEqual([a.name, a.amount, a.due, a.unit, a.every], ['Hyra', 645000, '2026-12-31', 'month', 1]);
+  const b = parseBill('Netflix 149 5/1 varje månad', T);
+  assert.deepEqual([b.name, b.amount, b.due], ['Netflix', 14900, '2027-01-05']);
+  const c = parseBill('tandläkaren 1200', T);
+  assert.equal(c.name, 'Tandläkaren'); assert.equal(c.amount, 120000); assert.equal(c.unit, 'once'); assert.equal(c.due, null);
+  assert.deepEqual(parseBill('', T).found, []);
+});
+
+test('category guesses need whole words', () => {
+  assert.equal(guessCategory('Kortköp ICA SUPERMARKET')!.category, 'mat');
+  assert.equal(guessCategory('Mediciner'), null); // contains "ica"-like letters, is not ICA
+  assert.equal(guessCategory('Elsas blommor'), null);
+  assert.equal(guessCategory('Elsas blommor', [{ match: 'elsas blommor', category: 'hem' }])!.category, 'hem');
+});
+
+const SWEDBANK = `* Transaktioner Period 2026-11-01 – 2026-12-25\nRadnummer,Clearingnummer,Kontonummer,Produkt,Valuta,Bokföringsdag,Transaktionsdag,Valutadag,Referens,Beskrivning,Belopp,Bokfört saldo
+1,1,1,Konto,SEK,2026-12-23,2026-12-22,2026-12-23,ICA,"ICA MAXI, KARLSTAD",-412.50,1000.00
+2,1,1,Konto,SEK,2026-12-23,2026-12-22,2026-12-23,ICA,"ICA MAXI, KARLSTAD",-412.50,1000.00
+3,1,1,Konto,SEK,2026-12-18,2026-12-18,2026-12-18,KBAB,Karlstads Bostads AB,-6450.00,1412.50`;
+
+test('bank files with different shapes', () => {
+  const a = readTable(parseCsv(SWEDBANK));
+  assert.equal(a.rows.length, 3);
+  assert.deepEqual([a.rows[0].date, a.rows[0].amount, a.rows[0].text], ['2026-12-22', -41250, 'ICA MAXI, KARLSTAD']);
+  assert.notEqual(a.rows[0].hash, a.rows[1].hash);
+  const b = readTable(parseCsv('Bokföringsdag;Belopp;Avsändare;Mottagare;Namn;Rubrik;Saldo;Valuta\n2026/12/01;-149,00;;;;Netflix;500,00;SEK\nReserverat;-20,00;;;;Något;;SEK'));
+  assert.deepEqual([b.rows.length, b.rows[0].text, b.rows[0].amount, b.skipped], [1, 'Netflix', -14900, 1]);
+  const c = readTable(parseCsv('2026-12-01;Spotify;-119,00\n2026-12-02;Lön;21 000,00'));
+  assert.deepEqual(c.rows.map((r) => [r.text, r.amount]), [['Spotify', -11900], ['Lön', 2100000]]);
+  const d = readTable(parseCsv('Datum\tText\tUttag\tInsättning\n2026-12-01\tHyra\t6450,00\t\n2026-12-25\tLön\t\t21000,00'));
+  assert.deepEqual(d.rows.map((r) => r.amount), [-645000, 2100000]);
+  assert.equal(readTable([['hej', 'du']]).rows.length, 0);
+});
+
+test('old Windows encoding', () => {
+  assert.equal(decodeText(Uint8Array.from([0x4c, 0xf6, 0x6e])), 'Lön');
+  assert.equal(decodeText(new TextEncoder().encode('\ufeffLön')), 'Lön');
+});
+
+test('bank rows pair with the right bills', () => {
+  const bills = [bill({ id: 'h', name: 'Hyra Karlstads Bostads', start: '2026-12-20', amount: 645000 }), bill({ id: 'e', name: 'Vattenfall', start: '2026-12-20', amount: 70000, variable: true }), bill({ id: 'x', name: 'Något annat', start: '2026-12-02', amount: 41250 })];
+  const open = occurrences(bills, recMap(), '2026-12-01', '2026-12-31', T);
+  const rows = readTable(parseCsv(SWEDBANK + '\n4,1,1,Konto,SEK,2026-12-19,2026-12-19,2026-12-19,VF,Autogiro VATTENFALL KUNDSERVICE,-812.00,1')).rows;
+  const m = matchRows(rows, open);
+  assert.deepEqual(m.map((x) => [x.occ.bill.id, x.row.amount]).sort(), [['e', -81200], ['h', -645000]]);
+});
+
+test('unknown monthly bills are discovered', () => {
+  const rows = readTable(parseCsv('Datum;Text;Belopp\n2026-10-05;NETFLIX.COM;-149\n2026-11-05;NETFLIX.COM;-149\n2026-12-05;NETFLIX.COM;-149\n2026-10-05;ICA;-200\n2026-10-09;ICA;-210\n2026-11-05;ICA;-100')).rows;
+  assert.deepEqual(findRecurring(rows, []).map((r) => [r.text, r.day, r.count]), [['NETFLIX.COM', 5, 3]]);
+  assert.equal(findRecurring(rows, ['Netflix']).length, 0);
+});
+
+test('Excel files', async () => {
+  const table = await readXlsx(new Uint8Array(readFileSync(new URL('./fixtures/bank.bin', import.meta.url))));
+  const r = readTable(table);
+  assert.deepEqual(r.rows.map((x) => [x.date, x.text, x.amount]), [['2026-12-01', 'Netflix & Co', -14900], ['2026-12-23', 'Lön', 2100050]]);
+});
+
+test('backups survive a round trip, with and without password', async () => {
+  const d = data({ bills: [bill()], recs: [rec('b1', '2026-01-28')], settings: { partner: 'Åsa', lock: { salt: 'x', hash: 'y', length: 4 } } });
+  for (const pw of ['', 'hemligt åäö']) {
+    const text = await makeBackup(d, [{ id: 'f', name: 'a.jpg', type: 'image/jpeg', base64: 'AAEC' }], pw, new Date(0));
+    if (pw) assert.ok(!text.includes('Hyra'));
+    const back = await openBackup(text, pw);
+    assert.deepEqual(back.data.bills, d.bills); assert.deepEqual(back.data.recs, d.recs); assert.equal(back.files.length, 1);
+    assert.equal(back.data.settings.partner, 'Åsa'); assert.equal(back.data.settings.lock, null);
+  }
+  const locked = await makeBackup(d, [], 'rätt', new Date(0));
+  const code = async (p: Promise<unknown>) => { try { await p; return 'none'; } catch (e) { return (e as BackupError).code; } };
+  assert.equal(await code(openBackup(locked)), 'needs-password'); assert.equal(await code(openBackup(locked, 'fel')), 'wrong-password');
+  assert.equal(await code(openBackup('nej')), 'not-json'); assert.equal(await code(openBackup('{"app":"annat"}')), 'not-ours'); assert.equal(await code(openBackup('{"app":"brakoll","format":99}')), 'too-new');
+});
+
+test('damaged data never crashes, unknown fields survive', () => {
+  const { data: d, dropped } = readData({ bills: [null, 5, {}, { id: 'a' }, { ...bill(), future: 'x', share: 900 }], recs: [{ id: 'fel', billId: 'b1', nominal: '2026-01-28' }], txns: [{ id: 't', date: '2026-02-31', amount: 1 }], settings: 'nej' });
+  assert.equal(dropped, 6); assert.equal(d.bills.length, 1); assert.equal(d.bills[0].share, 100);
+  assert.equal((d.bills[0] as unknown as { future: string }).future, 'x'); assert.equal(d.settings.periodDay, 1);
+  assert.deepEqual(readData(undefined).data.bills, []);
+});
+
+test('merging keeps the latest change of each record', () => {
+  const a = data({ bills: [bill({ id: 'x', name: 'Gammal', updatedAt: 1 }), bill({ id: 'y', updatedAt: 9, name: 'Min' })] });
+  const b = data({ bills: [bill({ id: 'x', name: 'Ny', updatedAt: 5 }), bill({ id: 'y', updatedAt: 2, deletedAt: 2 }), bill({ id: 'z' })] });
+  const m = mergeData(a, b);
+  assert.deepEqual(m.data.bills.map((x) => x.name), ['Ny', 'Min', 'Hyra']); assert.equal(m.added, 1); assert.equal(m.updated, 1);
+});
+
+test('Excel export is safe to open', () => {
+  const d = data({ bills: [bill({ name: '=HYPERLINK("x")', start: '2026-12-01' })] });
+  const csv = toCsv(d, occurrences(d.bills, recMap(), '2026-12-01', '2026-12-31', T));
+  assert.ok(csv.startsWith('\ufeffDatum;')); assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(csv.includes(';-100;'));
+});

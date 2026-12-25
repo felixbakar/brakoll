@@ -1,0 +1,205 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { currentTerm, isAutomatic, type Occ } from '../core/bills.ts';
+import { holidayName } from '../core/bankdays.ts';
+import { formatDate, isISO, relative, weekday, type ISO } from '../core/dates.ts';
+import { formatKr, type Ore } from '../core/money.ts';
+import { readGiro } from '../core/ocr.ts';
+import { describeRule } from '../core/recurrence.ts';
+import { occurrences } from '../core/bills.ts';
+import { addPhoto, editOcc, pay, skip, unpay } from '../data/actions.ts';
+import { getState, useApp } from '../data/store.ts';
+import { getOne, type StoredFile } from '../data/db.ts';
+import { closeAllSheets, closeSheet, go, openSheet } from './shell.ts';
+import { AmountField, Button, CategoryIcon, copyText, cx, DateField, pickFile, Sheet, TextField, useAmount } from './parts.tsx';
+import { Icon } from './icons.tsx';
+
+export const METHOD_NAMES = { manual: 'Betalar själv', efaktura: 'E-faktura', autogiro: 'Autogiro', card: 'Dras på kort', swish: 'Swish' } as const;
+
+/** One short line that answers "when, and do I have to do something?" */
+export function whenText(o: Occ, today: ISO): string {
+  if (o.status === 'paid') {
+    const on = o.rec?.paidOn ?? o.due;
+    const verb = o.bill.kind === 'income' ? 'Kom' : o.rec?.auto ? 'Drogs' : 'Betald';
+    return `${verb} ${formatDate(on, today)}`;
+  }
+  if (o.status === 'skipped') return 'Överhoppad';
+  if (o.status === 'overdue') return `Förföll ${formatDate(o.due, today)}, ${relative(o.due, today)}`;
+  if (o.bill.kind === 'income') return `Kommer ${formatDate(o.payBy, today)}`;
+  if (isAutomatic(o.bill)) return `Dras ${formatDate(o.payBy, today)}`;
+  if (o.payBy <= today) return o.due === today ? 'Betala i dag' : `Betala i dag, förfaller ${formatDate(o.due, today)}`;
+  return `Betala senast ${relative(o.payBy, today) === 'i morgon' ? 'i morgon' : formatDate(o.payBy, today)}`;
+}
+
+/** Why the day to act differs from the date on the invoice. */
+function shiftReason(o: Occ, today: ISO): string | null {
+  if (o.payBy === o.due || o.status === 'overdue' || o.status === 'paid' || o.status === 'skipped') return null;
+  const why = holidayName(o.due)?.toLowerCase() ?? (weekday(o.due) === 6 ? 'en lördag' : weekday(o.due) === 7 ? 'en söndag' : 'en bankfri dag');
+  if (o.payBy < today) return `${formatDate(o.due, today)} är ${why}, så betala helst i dag. Banken kan annars dra pengarna först nästa bankdag.`;
+  return o.payBy < o.due
+    ? `${formatDate(o.due, today)} är ${why}. ${o.bill.kind === 'income' ? 'Pengarna brukar komma' : 'Betala'} ${formatDate(o.payBy, today)} så är du säker.`
+    : `${formatDate(o.due, today)} är ${why}, så pengarna dras ${formatDate(o.payBy, today)}.`;
+}
+
+export function togglePaid(o: Occ) {
+  if (o.status === 'paid') { void unpay(o); return; }
+  if (o.status === 'skipped') { void unpay(o); return; }
+  if (o.bill.variable && o.rec?.amount == null) { openSheet(<PaySheet occ={o} />); return; }
+  void pay(o);
+}
+
+export function OccRow({ o, showDate = true }: { o: Occ; showDate?: boolean }) {
+  const { today } = useApp();
+  const paid = o.status === 'paid', income = o.bill.kind === 'income';
+  const done = income ? 'mottagen' : 'betald';
+  return (
+    <li className={cx('occ', 'occ-' + o.status)}>
+      <button type="button" className="punch" aria-pressed={paid} aria-label={`${o.bill.name}, ${paid ? `${done}. Ångra` : `markera som ${done}`}`} onClick={() => togglePaid(o)}>
+        {paid ? <Icon name="check" size={18} /> : o.status === 'skipped' ? <Icon name="skip" size={16} /> : null}
+      </button>
+      <button type="button" className="occ-main" onClick={() => openSheet(<OccSheet id={o.id} due={o.due} />)}>
+        <span className="occ-text"><b>{o.bill.name}</b>{showDate && <small>{whenText(o, today)}</small>}</span>
+        <span className="occ-sum">
+          <b className="num">{income ? '+' : ''}{formatKr(o.amount)}</b>
+          {o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+export function PaySheet({ occ }: { occ: Occ }) {
+  const { today } = useApp();
+  const a = useAmount(occ.amount);
+  const [on, setOn] = useState<string>(today);
+  const ok = a.value !== null && a.value >= 0 && isISO(on);
+  const income = occ.bill.kind === 'income';
+  return (
+    <Sheet title={income ? 'Hur mycket kom in?' : 'Vad blev beloppet?'} className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); void pay(occ, { amount: a.value!, on }); }}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
+      <AmountField label={occ.bill.name} value={a.text} onChange={a.setText} big error={a.text && a.value === null ? 'Skriv ett belopp, till exempel 749,50' : null} />
+      <DateField label={income ? 'Kom den' : 'Betald den'} value={on} onChange={setOn} />
+    </Sheet>
+  );
+}
+
+function EditOccSheet({ occ }: { occ: Occ }) {
+  const a = useAmount(occ.amount);
+  const [due, setDue] = useState<string>(occ.due);
+  const [paidOn, setPaidOn] = useState<string>(occ.rec?.paidOn ?? '');
+  const [note, setNote] = useState(occ.rec?.note ?? '');
+  const paid = occ.status === 'paid';
+  const ok = a.value !== null && a.value >= 0 && isISO(due) && (!paid || isISO(paidOn));
+  const save = () => {
+    closeSheet();
+    void editOcc(occ, { amount: a.value!, due, note: note.trim(), ...(paid ? { paidOn } : {}) }, 'Ändringen är sparad');
+  };
+  return (
+    <Sheet title="Ändra bara den här" dirty={() => a.value !== occ.amount || due !== occ.due || note !== (occ.rec?.note ?? '')} footer={<Button kind="main" full disabled={!ok} onClick={save}>Spara</Button>}>
+      <p className="sheet-text">Gäller bara {formatDate(occ.due, getState().today)}. Kommande räkningar påverkas inte.</p>
+      <AmountField label="Belopp" value={a.text} onChange={a.setText} />
+      <DateField label="Förfallodag" value={due} onChange={setDue} />
+      {paid && <DateField label="Betald den" value={paidOn} onChange={setPaidOn} />}
+      <TextField label="Anteckning" value={note} onChange={setNote} maxLength={300} />
+    </Sheet>
+  );
+}
+
+function SlipCell({ label, value, copy, raw, wide }: { label: string; value: ReactNode; copy?: boolean; raw?: string; wide?: boolean }) {
+  const inner = <><small>{label}</small><b className="num">{value}</b>{copy && <Icon name="copy" size={16} />}</>;
+  return copy
+    ? <button type="button" className={cx('cell', 'cell-copy', wide && 'cell-wide')} aria-label={`Kopiera ${label.toLowerCase()}`} onClick={() => void copyText(raw ?? String(value), label)}>{inner}</button>
+    : <div className={cx('cell', wide && 'cell-wide')}>{inner}</div>;
+}
+
+/** Finds the same due date again after every change, so the open slip is always current. */
+export function useOcc(id: string, due: ISO): Occ | null {
+  const s = useApp();
+  const [billId, nominal] = id.split('|');
+  const bills = s.data.bills.filter((b) => b.id === billId);
+  const now = s.recs.get(id)?.due ?? nominal;
+  const lo = [now, due, nominal].sort()[0], hi = [now, due, nominal].sort()[2];
+  return occurrences(bills.map((b) => ({ ...b, paused: false })), s.recs, lo, hi, s.today, s.data.settings.soonDays).find((o) => o.id === id) ?? null;
+}
+
+/** The due date shown as the payment slip it is, with every field one tap from the clipboard. */
+export function OccSheet({ id, due }: { id: string; due: ISO }) {
+  const { today } = useApp();
+  const o = useOcc(id, due);
+  if (!o) return <Sheet title="Räkning"><p className="sheet-text">Räkningen finns inte längre.</p></Sheet>;
+  const b = o.bill, paid = o.status === 'paid', income = b.kind === 'income';
+  const giro = b.giro ? readGiro(b.giro) : null;
+  const term = currentTerm(b, o.nominal);
+  const reason = shiftReason(o, today);
+  return (
+    <Sheet title={b.name} className="sheet-slip" footer={
+      paid ? <><Button icon="edit" onClick={() => openSheet(<EditOccSheet occ={o} />)}>Ändra</Button><Button onClick={() => void unpay(o)}>{income ? 'Inte mottagen' : 'Inte betald'}</Button></>
+        : o.status === 'skipped' ? <Button kind="main" full onClick={() => void unpay(o)}>Ta tillbaka</Button>
+          : <Button kind="paid" full icon="check" onClick={() => togglePaid(o)}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
+      <div className={cx('slip', 'slip-form')}>
+        <SlipCell label="Belopp" value={formatKr(o.amount)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income} wide />
+        <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
+        <SlipCell label={income ? 'Sort' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : METHOD_NAMES[b.method]} />
+        {b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy wide />}
+        {b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy wide />}
+        {b.share < 100 && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} wide />}
+        {paid && <div key={o.rec?.paidOn} className="stamp" aria-label={`${income ? 'Mottagen' : 'Betald'} ${formatDate(o.rec?.paidOn ?? o.due, today)}`}><b>{income ? 'Mottagen' : 'Betald'}</b><span>{formatDate(o.rec?.paidOn ?? o.due, today)}</span></div>}
+      </div>
+      {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
+      {(o.rec?.note || b.note) && <p className="note"><Icon name="note" size={18} />{o.rec?.note || b.note}</p>}
+      <Photos occ={o} />
+      <div className="actions">
+        {!income && <button type="button" onClick={() => pickFile('image/*,application/pdf', (f) => void addPhoto(o, f))}><Icon name="camera" />Lägg till bild</button>}
+        {!paid && o.status !== 'skipped' && <button type="button" onClick={() => openSheet(<EditOccSheet occ={o} />)}><Icon name="edit" />Ändra bara den här</button>}
+        {!paid && o.status !== 'skipped' && <button type="button" onClick={() => { closeSheet(); void skip(o); }}><Icon name="skip" />Hoppa över</button>}
+        <button type="button" onClick={() => { closeAllSheets(); go('rakning/' + b.id); }}><CategoryIcon id={b.category} size={24} />Priser och historik</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function Photos({ occ }: { occ: Occ }) {
+  const ids = occ.rec?.files ?? [];
+  const [files, setFiles] = useState<{ id: string; url: string; type: string; name: string }[]>([]);
+  const key = ids.join();
+  useEffect(() => {
+    let live = true;
+    const urls: string[] = [];
+    void Promise.all(ids.map((id) => getOne<StoredFile>('files', id))).then((list) => {
+      if (!live) return;
+      setFiles(list.filter((f): f is StoredFile => !!f).map((f) => {
+        const url = URL.createObjectURL(new Blob([f.bytes], { type: f.type }));
+        urls.push(url);
+        return { id: f.id, url, type: f.type, name: f.name };
+      }));
+    });
+    return () => { live = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
+  }, [key]);
+  if (!files.length) return null;
+  return (
+    <ul className="photos">
+      {files.map((f, i) => (
+        <li key={f.id}>
+          <button type="button" aria-label={`Visa bild ${i + 1}`} onClick={() => (f.type === 'application/pdf' ? window.open(f.url) : openSheet(<PhotoSheet occ={occ} id={f.id} />))}>
+            {f.type === 'application/pdf' ? <span className="pdf"><Icon name="slip" />PDF</span> : <img src={f.url} alt="" />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PhotoSheet({ occ, id }: { occ: Occ; id: string }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let made = '';
+    void getOne<StoredFile>('files', id).then((f) => { if (f) { made = URL.createObjectURL(new Blob([f.bytes], { type: f.type })); setUrl(made); } });
+    return () => URL.revokeObjectURL(made);
+  }, [id]);
+  const drop = () => { closeSheet(); void editOcc(occ, { files: (getState().recs.get(occ.id)?.files ?? []).filter((x) => x !== id) }, 'Bilden är borttagen'); };
+  return <Sheet title={occ.bill.name} footer={<Button kind="bad" icon="trash" onClick={drop}>Ta bort bilden</Button>}>{url && <img className="photo-full" src={url} alt={`Bild till ${occ.bill.name}`} />}</Sheet>;
+}
+
+export function OccList({ list, showDate }: { list: Occ[]; showDate?: boolean }) {
+  return <ul className="occs">{list.map((o) => <OccRow key={o.id} o={o} showDate={showDate} />)}</ul>;
+}
+
+export const sumOf = (list: Occ[]): Ore => list.reduce((a, o) => a + o.amount, 0);

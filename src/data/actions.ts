@@ -1,0 +1,129 @@
+import { applyTerm, lastHandled, occId, sameTerm, toAutoSettle, type Occ } from '../core/bills.ts';
+import type { ISO } from '../core/dates.ts';
+import type { Ore } from '../core/money.ts';
+import { ruleKey } from '../core/categories.ts';
+import type { BankRow } from '../core/bankfile.ts';
+import type { Bill, Entity, Rec, Term, Txn } from '../core/types.ts';
+import { commit, fresh, getState, newId, stamp, toast, type Change } from './store.ts';
+import * as db from './db.ts';
+
+const recFor = (o: Occ): Rec => getState().recs.get(o.id) ?? { ...fresh({ billId: o.bill.id, nominal: o.nominal }, occId(o.bill.id, o.nominal)) };
+const recChange = (o: Occ, patch: Partial<Rec>): Change => ({ table: 'recs', value: { ...recFor(o), ...patch, deletedAt: null } });
+
+export function pay(o: Occ, opts: { on?: ISO; amount?: Ore; txHash?: string } = {}) {
+  // The amount is frozen here, so later price changes never alter what was paid.
+  const change = recChange(o, { status: 'paid', paidOn: opts.on ?? getState().today, amount: opts.amount ?? o.amount, due: o.due, auto: false, ...(opts.txHash ? { txHash: opts.txHash } : {}) });
+  return commit([change], o.bill.kind === 'income' ? `${o.bill.name} mottagen` : `${o.bill.name} betald`);
+}
+export function unpay(o: Occ) {
+  return commit([recChange(o, { status: null, paidOn: null, auto: false, settledOn: null, txHash: null })], `${o.bill.name} är obetald igen`);
+}
+export function skip(o: Occ) {
+  return commit([recChange(o, { status: 'skipped', paidOn: null, amount: o.amount, due: o.due })], `${o.bill.name} överhoppad`);
+}
+export function editOcc(o: Occ, patch: { amount?: Ore; due?: ISO; note?: string; paidOn?: ISO; files?: string[] }, label?: string) {
+  return commit([recChange(o, patch)], label);
+}
+export function payMany(list: Occ[]) {
+  return commit(list.map((o) => recChange(o, { status: 'paid', paidOn: getState().today, amount: o.amount, due: o.due, auto: false })), `${list.length} räkningar betalda`);
+}
+export function settle(list: Occ[]) {
+  return commit(list.map((o) => recChange(o, { settledOn: getState().today })), 'Markerat som återbetalt');
+}
+
+/** Direct debits and salaries mark themselves on the bank day the money moves. */
+export function autoSettle() {
+  const { data, recs, today } = getState();
+  const list = toAutoSettle(data.bills, recs, today);
+  if (!list.length) return;
+  void commit(list.map((o) => recChange(o, { status: 'paid', paidOn: o.payBy, amount: o.amount, due: o.due, auto: true })));
+  const bills = list.filter((o) => o.bill.kind === 'bill');
+  if (bills.length) toast(bills.length === 1 ? `${bills[0].bill.name} drogs och är markerad som betald` : `${bills.length} autogiron drogs och är markerade som betalda`);
+}
+
+export function saveBill(draft: Omit<Bill, keyof Entity | 'terms'>, term: Term, existing: Bill | null) {
+  if (!existing) return commit([{ table: 'bills', value: fresh({ ...draft, terms: [term] }) as Bill }], `${draft.name} tillagd`);
+  const handled = lastHandled(existing, getState().recs);
+  const last = existing.terms[existing.terms.length - 1];
+  const terms = sameTerm(last, term) ? existing.terms : applyTerm(existing, term, handled);
+  return commit([{ table: 'bills', value: { ...existing, ...draft, terms } }], `${draft.name} sparad`);
+}
+export function patchBill(b: Bill, patch: Partial<Bill>, label: string) {
+  return commit([{ table: 'bills', value: { ...b, ...patch } }], label);
+}
+
+type Deletable = Exclude<Change['table'], 'settings' | 'recs' | 'budgets'>;
+export function remove(table: Deletable, value: Entity, name: string) {
+  return commit([{ table, value: { ...value, deletedAt: stamp() } } as Change], `${name} borttagen`);
+}
+export function restore(table: Deletable, value: Entity, name: string) {
+  return commit([{ table, value: { ...value, deletedAt: null } } as Change], `${name} återställd`, { undoable: false });
+}
+
+export function saveTxn(v: Omit<Txn, keyof Entity>, existing: Txn | null) {
+  return commit([{ table: 'txns', value: existing ? { ...existing, ...v } : (fresh(v) as Txn) }], existing ? 'Ändringen är sparad' : v.kind === 'income' ? 'Inkomst tillagd' : 'Utgift tillagd');
+}
+export function setBudget(category: string, amount: Ore) {
+  const old = getState().data.budgets.find((b) => b.id === category);
+  return commit([{ table: 'budgets', value: old ? { ...old, amount, deletedAt: null } : { ...fresh({ amount }, category) } }]);
+}
+
+export interface ImportChoice { pays: { occ: Occ; row: BankRow }[]; txns: { row: BankRow; category: string; learned: boolean }[] }
+
+export function importBank(c: ImportChoice) {
+  const { data } = getState();
+  const changes: Change[] = c.pays.map(({ occ, row }) => recChange(occ, { status: 'paid', paidOn: row.date, amount: Math.abs(row.amount), due: occ.due, auto: false, txHash: row.hash }));
+  for (const { row, category } of c.txns) {
+    changes.push({ table: 'txns', value: fresh({ date: row.date, amount: Math.abs(row.amount), kind: row.amount < 0 ? 'expense' as const : 'income' as const, category, text: row.text, hash: row.hash }) as Txn });
+  }
+  const rules = [...data.settings.rules];
+  for (const { row, category, learned } of c.txns) {
+    const match = ruleKey(row.text);
+    if (!learned || match.length < 3) continue;
+    const i = rules.findIndex((r) => r.match === match);
+    if (i >= 0) rules[i] = { match, category }; else rules.push({ match, category });
+  }
+  changes.push({ table: 'settings', value: { ...data.settings, rules } });
+  return commit(changes, `${c.pays.length} räkningar betalda, ${c.txns.length} köp inlästa`);
+}
+
+/** Hashes of bank rows that are already in the app, however they were used. */
+export function knownHashes(): Set<string> {
+  const { data } = getState();
+  const out = new Set<string>();
+  for (const t of data.txns) if (t.hash) out.add(t.hash);
+  for (const r of data.recs) if (r.txHash && r.status === 'paid') out.add(r.txHash);
+  return out;
+}
+
+/** Photos are scaled down before saving: a receipt must be readable, not huge. */
+export async function addPhoto(o: Occ, file: File): Promise<void> {
+  try {
+    const bytes = file.type === 'application/pdf' ? await file.arrayBuffer() : await shrink(file);
+    const id = newId();
+    await db.write([{ store: 'files', value: { id, name: file.name, type: file.type === 'application/pdf' ? file.type : 'image/jpeg', bytes, createdAt: Date.now() } as db.StoredFile }]);
+    const cur = getState().recs.get(o.id);
+    await editOcc(o, { files: [...(cur?.files ?? []), id] }, 'Bilden är sparad');
+  } catch (e) {
+    console.error('photo failed', e);
+    toast('Bilden kunde inte läsas. Prova en skärmdump av den i stället.', { tone: 'bad' });
+  }
+}
+
+async function shrink(file: File): Promise<ArrayBuffer> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.82));
+    if (!blob) throw new Error('canvas gave no image');
+    return await blob.arrayBuffer();
+  } finally { URL.revokeObjectURL(url); }
+}

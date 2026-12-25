@@ -1,0 +1,175 @@
+import { diffDays, isISO, make, parts, type ISO } from './dates.ts';
+import { parseAmount, type Ore } from './money.ts';
+import type { Occ } from './bills.ts';
+
+export interface BankRow { date: ISO; amount: Ore; text: string; hash: string }
+export interface BankFile { rows: BankRow[]; skipped: number }
+
+/** Files from Swedish banks are UTF-8 or Windows-1252, never labelled. */
+export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\ufeff/, ''); }
+  catch { return new TextDecoder('windows-1252').decode(bytes); }
+}
+
+export function parseCsv(text: string): string[][] {
+  const head = text.split(/\r?\n/).slice(0, 12).join('\n');
+  const count = (c: string) => head.split(c).length - 1;
+  const delim = [';', '\t', ','].sort((a, b) => count(b) - count(a))[0];
+  const rows: string[][] = [];
+  let row: string[] = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else cell += c;
+    } else if (c === '"' && cell.trim() === '') { quoted = true; cell = ''; }
+    else if (c === delim) { row.push(cell.trim()); cell = ''; }
+    else if (c === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) { row.push(cell.trim()); rows.push(row); }
+  return rows.filter((r) => r.some(Boolean));
+}
+
+const HEAD = {
+  date: /^(bokförings?dag|bokförings?datum|transaktionsdatum|transaktionsdag|reskontradatum|datum|date|valutadatum|valutadag)$/i,
+  amount: /^(belopp|amount|transaktionsbelopp|insättning\/uttag|summa|belopp sek)$/i,
+  text: /^(beskrivning|text|rubrik|transaktionstext|transaktion|meddelande|mottagare|namn|avsändare|referens|description|specifikation|typ av transaktion|transaktionstyp|butik)$/i,
+  out: /^(uttag|debet|utgift)$/i,
+  in: /^(insättning|kredit|inkomst)$/i,
+};
+const TEXT_ORDER = [/^(beskrivning|description|specifikation)$/i, /^(text|transaktionstext|rubrik|namn|butik|mottagare)$/i, /^(meddelande|referens|transaktion|avsändare)$/i, /./];
+
+function readDate(s: string): ISO | null {
+  const t = s.trim().slice(0, 10);
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+  let iso = m ? make(+m[1], +m[2], +m[3]) : null;
+  if (!iso && (m = /^(\d{4})(\d{2})(\d{2})$/.exec(t))) iso = make(+m[1], +m[2], +m[3]);
+  if (!iso && (m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t))) iso = make(+m[3], +m[2], +m[1]);
+  if (!iso && (m = /^(\d{2})-(\d{2})-(\d{2})$/.exec(t))) iso = make(2000 + +m[1], +m[2], +m[3]);
+  return iso && isISO(iso) ? iso : null;
+}
+
+/** Finds date, amount and text columns in any bank's table, with or without a header row. */
+export function readTable(table: string[][]): BankFile {
+  let head = -1;
+  for (let i = 0; i < Math.min(table.length, 25); i++) {
+    const cells = table[i];
+    if (cells.some((c) => HEAD.date.test(c)) && cells.some((c) => HEAD.amount.test(c) || HEAD.out.test(c))) { head = i; break; }
+  }
+  let dateCol = -1, amountCol = -1, outCol = -1, inCol = -1;
+  let textCols: number[] = [];
+  if (head >= 0) {
+    const h = table[head];
+    dateCol = h.findIndex((c) => /^(transaktionsdatum|transaktionsdag)$/i.test(c));
+    if (dateCol < 0) dateCol = h.findIndex((c) => HEAD.date.test(c));
+    amountCol = h.findIndex((c) => HEAD.amount.test(c));
+    outCol = h.findIndex((c) => HEAD.out.test(c));
+    inCol = h.findIndex((c) => HEAD.in.test(c));
+    textCols = h.map((c, i) => (HEAD.text.test(c) ? i : -1)).filter((i) => i >= 0)
+      .sort((a, b) => TEXT_ORDER.findIndex((re) => re.test(h[a])) - TEXT_ORDER.findIndex((re) => re.test(h[b])));
+  } else {
+    // No header: learn the columns from what the cells look like.
+    const sample = table.slice(0, 30);
+    const width = Math.max(0, ...sample.map((r) => r.length));
+    const score = (col: number, ok: (s: string) => boolean) => sample.filter((r) => r[col] && ok(r[col])).length / Math.max(1, sample.length);
+    for (let c = 0; c < width; c++) {
+      if (dateCol < 0 && score(c, (s) => !!readDate(s)) > 0.7) dateCol = c;
+      else if (amountCol < 0 && score(c, (s) => parseAmount(s) !== null && !readDate(s)) > 0.7) amountCol = c;
+      else if (score(c, (s) => /[a-zåäö]{2,}/i.test(s)) > 0.6) textCols.push(c);
+    }
+  }
+  if (dateCol < 0 || (amountCol < 0 && outCol < 0)) return { rows: [], skipped: table.length };
+  const rows: BankRow[] = [];
+  const seen = new Map<string, number>();
+  let skipped = 0;
+  for (const r of table.slice(head + 1)) {
+    const date = readDate(r[dateCol] ?? '');
+    let amount = amountCol >= 0 ? parseAmount(r[amountCol] ?? '') : null;
+    if (amount === null && outCol >= 0) {
+      const o = parseAmount(r[outCol] ?? ''), i = inCol >= 0 ? parseAmount(r[inCol] ?? '') : null;
+      amount = o ? -Math.abs(o) : i ? Math.abs(i) : null;
+    }
+    if (!date || !amount) { skipped++; continue; }
+    const text = (textCols.map((c) => r[c] ?? '').find((s) => /[a-zåäö0-9]/i.test(s)) ?? '').replace(/\s+/g, ' ').trim() || 'Utan text';
+    // Two identical purchases the same day are two rows, not a duplicate.
+    const key = `${date}|${amount}|${text.toLowerCase()}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    rows.push({ date, amount, text, hash: `${key}|${n}` });
+  }
+  return { rows, skipped };
+}
+
+function words(s: string): string[] {
+  return s.toLowerCase().replace(/[^a-zåäöéü0-9]+/g, ' ').split(' ').filter((w) => w.length > 2 && !/^\d+$/.test(w) && !['och', 'aktiebolag', 'sverige', 'betalning', 'autogiro', 'faktura'].includes(w));
+}
+
+export function nameLikeness(a: string, b: string): number {
+  const x = words(a), y = words(b);
+  if (!x.length || !y.length) return 0;
+  const hits = x.filter((w) => y.some((v) => v === w || (w.length > 3 && v.length > 3 && (v.startsWith(w) || w.startsWith(v))))).length;
+  return hits / x.length;
+}
+
+export interface Match { row: BankRow; occ: Occ; score: number }
+
+/**
+ * Pairs bank rows with unpaid bills. Name, amount and date must agree together: the same
+ * amount alone is not proof, unless the date also fits closely.
+ */
+export function matchRows(rows: BankRow[], open: Occ[]): Match[] {
+  const all: Match[] = [];
+  for (const row of rows) {
+    for (const occ of open) {
+      if ((row.amount < 0) !== (occ.bill.kind === 'bill')) continue;
+      const days = Math.min(Math.abs(diffDays(occ.due, row.date)), Math.abs(diffDays(occ.payBy, row.date)));
+      if (days > 25) continue;
+      const amount = Math.abs(row.amount);
+      const off = occ.amount ? Math.abs(amount - occ.amount) / occ.amount : 1;
+      const like = nameLikeness(occ.bill.name, row.text);
+      const exact = off < 0.0015;
+      let score = 0;
+      if (exact) score += 50;
+      else if (occ.bill.variable && off < 0.6) score += 25 - off * 20;
+      else if (off < 0.12) score += 18;
+      else continue;
+      score += like * 45;
+      score += Math.max(0, 15 - days * 1.2);
+      if (!like && !(exact && days <= 6)) continue;
+      if (score >= 50) all.push({ row, occ, score });
+    }
+  }
+  all.sort((a, b) => b.score - a.score);
+  const usedRows = new Set<string>(), usedOcc = new Set<string>(), out: Match[] = [];
+  for (const m of all) {
+    if (usedRows.has(m.row.hash) || usedOcc.has(m.occ.id)) continue;
+    usedRows.add(m.row.hash); usedOcc.add(m.occ.id); out.push(m);
+  }
+  return out;
+}
+
+/** Rows that look like a monthly bill the user has not registered yet. */
+export function findRecurring(rows: BankRow[], known: string[]): { text: string; amount: Ore; day: number; count: number; last: ISO }[] {
+  const groups = new Map<string, BankRow[]>();
+  for (const r of rows) {
+    if (r.amount >= 0) continue;
+    const key = words(r.text).slice(0, 2).join(' ');
+    if (key) groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const out: { text: string; amount: Ore; day: number; count: number; last: ISO }[] = [];
+  for (const list of groups.values()) {
+    const months = new Set(list.map((r) => r.date.slice(0, 7)));
+    if (months.size < 2 || list.length !== months.size) continue;
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    const gaps = list.slice(1).map((r, i) => diffDays(list[i].date, r.date));
+    if (!gaps.every((g) => g >= 24 && g <= 38)) continue;
+    const amounts = list.map((r) => -r.amount);
+    if (Math.max(...amounts) > Math.min(...amounts) * 1.6) continue;
+    const last = list[list.length - 1];
+    if (known.some((k) => nameLikeness(k, last.text) > 0.49)) continue;
+    out.push({ text: last.text, amount: -last.amount, day: parts(last.date)[2], count: list.length, last: last.date });
+  }
+  return out.sort((a, b) => b.amount - a.amount);
+}

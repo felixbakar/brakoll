@@ -1,0 +1,78 @@
+name: Test and publish
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Types, unit tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run types
+      - run: npm run test:unit
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: site, path: dist, include-hidden-files: true, retention-days: 7 }
+
+  browser:
+    name: Browser tests (${{ matrix.browser }})
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, webkit] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - uses: actions/download-artifact@v4
+        with: { name: site, path: dist }
+      - run: mkdir -p shots && node tests/e2e/run.mjs
+        env: { BROWSER: "${{ matrix.browser }}", SHOTS: shots }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: "shots-${{ matrix.browser }}", path: shots }
+
+  # Only main is published, and only when every job above has passed.
+  publish:
+    name: Publish to GitHub Pages
+    needs: [check, browser]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: site, path: dist }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Check the live page
+        run: |
+          want=$(cat dist/version.json)
+          for i in $(seq 1 20); do
+            got=$(curl -fsS "${{ steps.deploy.outputs.page_url }}version.json?$RANDOM" || true)
+            [ "$got" = "$want" ] && { echo "live: $got"; exit 0; }
+            sleep 6
+          done
+          echo "expected $want, got $got"; exit 1

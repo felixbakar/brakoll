@@ -1,0 +1,142 @@
+import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { occurrences, overdue } from '../core/bills.ts';
+import { addDays } from '../core/dates.ts';
+import { autoSettle } from '../data/actions.ts';
+import { boot, dismiss, leaveDemo, refreshToday, useApp, useToasts } from '../data/store.ts';
+import { AnalysisPage } from './analysis.tsx';
+import { BackupPage } from './backup.tsx';
+import { BillForm, PasteSheet } from './bill-form.tsx';
+import { BillPage, BillsPage } from './bills.tsx';
+import { HomePage } from './home.tsx';
+import { Icon } from './icons.tsx';
+import { ImportSheet } from './import.tsx';
+import { LockGate } from './lock.tsx';
+import { BillAccountPage, BudgetPage, GoalsPage, LoansPage, MorePage, RemindersPage, SharedPage, SubsPage, TrashPage } from './more.tsx';
+import { Button, Empty, LinkRow, Page, Sheet } from './parts.tsx';
+import { activate, useUpdate } from './pwa.ts';
+import { SettingsPage } from './settings.tsx';
+import { closeSheet, go, openSheet, useRoute, useSheets } from './shell.ts';
+import { TxnForm, TxnsPage } from './txn.tsx';
+
+const MORE: Record<string, () => ReactNode> = {
+  utgifter: () => <TxnsPage />, abonnemang: () => <SubsPage />, budget: () => <BudgetPage />, sparmal: () => <GoalsPage />, lan: () => <LoansPage />, delat: () => <SharedPage />,
+  rakningskonto: () => <BillAccountPage />, paminnelser: () => <RemindersPage />, backup: () => <BackupPage />, installningar: () => <SettingsPage />, papperskorg: () => <TrashPage />,
+};
+
+function Route({ route }: { route: string }) {
+  const [a, b] = route.split('/');
+  if (a === 'hem') return <HomePage />;
+  if (a === 'rakningar') return <BillsPage />;
+  if (a === 'rakning' && b) return <BillPage key={b} id={b} />;
+  if (a === 'analys') return <AnalysisPage />;
+  if (a === 'mer') return b && MORE[b] ? <Fragment key={b}>{MORE[b]()}</Fragment> : <MorePage />;
+  return <Page title="Sidan finns inte"><Empty icon="info" title="Hit leder ingen väg" text="Länken är gammal eller felskriven."><Button kind="main" onClick={() => go('hem')}>Till startsidan</Button></Empty></Page>;
+}
+
+function AddSheet() {
+  const pick = (node: ReactNode) => () => { closeSheet(); openSheet(node); };
+  return (
+    <Sheet title="Lägg till" className="sheet-small">
+      <div className="links">
+        <LinkRow icon="slip" title="Räkning" text="Hyra, el, abonnemang" onClick={pick(<BillForm />)} />
+        <LinkRow icon="paste" title="Klistra in en faktura" text="Appen hittar belopp, datum och OCR" onClick={pick(<PasteSheet />)} />
+        <LinkRow icon="wallet" title="Utgift" text="Något du har köpt" onClick={pick(<TxnForm />)} />
+        <LinkRow icon="coins" title="Lön eller annan återkommande inkomst" onClick={pick(<BillForm kind="income" />)} />
+        <LinkRow icon="gift" title="Engångsinkomst" text="Sålt något, fått tillbaka pengar" onClick={pick(<TxnForm kind="income" />)} />
+        <LinkRow icon="upload" title="Läs in från banken" text="CSV- eller Excel-fil" onClick={pick(<ImportSheet />)} />
+      </div>
+    </Sheet>
+  );
+}
+
+function Tabs({ route }: { route: string }) {
+  const { data, recs, today } = useApp();
+  const due = useMemo(() => overdue(data.bills, recs, today).length, [data.bills, recs, today]);
+  const top = route.split('/')[0];
+  const tab = (id: string, icon: string, label: string, badge = 0) => (
+    <button type="button" className="tab" aria-current={top === id || (id === 'rakningar' && top === 'rakning') ? 'page' : undefined} onClick={() => go(id)}>
+      <Icon name={icon} /><span>{label}</span>{badge > 0 && <em aria-label={`${badge} försenade`}>{badge}</em>}
+    </button>);
+  return (
+    <nav className="tabs" aria-label="Huvudmeny">
+      {tab('hem', 'home', 'Hem')}{tab('rakningar', 'slip', 'Räkningar', due)}
+      <button type="button" className="tab-add" aria-label="Lägg till" onClick={() => openSheet(<AddSheet />)}><Icon name="plus" size={28} /></button>
+      {tab('analys', 'chart', 'Analys')}{tab('mer', 'list', 'Mer')}
+    </nav>
+  );
+}
+
+/** Everything outside an open dialog is inert, so messages move into the topmost one. */
+function Toasts() {
+  const list = useToasts(), sheets = useSheets();
+  const [host, setHost] = useState<Element>(document.body);
+  useLayoutEffect(() => { setHost([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body); }, [sheets]);
+  return createPortal(<div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={t.tone ? 'toast toast-bad' : 'toast'}><span>{t.text}</span>{t.undo && <button type="button" onClick={() => { t.undo!(); dismiss(t.id); }}>Ångra</button>}</div>)}</div>, host);
+}
+
+function Overlays() {
+  const sheets = useSheets();
+  return <>{sheets.map((s) => <Fragment key={s.id}>{s.node}</Fragment>)}</>;
+}
+
+function Shell() {
+  const s = useApp();
+  const route = useRoute(), update = useUpdate();
+  useEffect(() => { autoSettle(); }, [s.today, s.demo, s.data.bills]);
+  useEffect(() => {
+    const wake = () => { if (document.visibilityState === 'visible') refreshToday(); };
+    const t = setInterval(wake, 60_000);
+    document.addEventListener('visibilitychange', wake);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', wake); };
+  }, []);
+  const theme = s.data.settings.theme;
+  useEffect(() => {
+    const dark = matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const on = theme === 'dark' || (theme === 'auto' && dark.matches);
+      document.documentElement.dataset.theme = on ? 'dark' : 'light';
+      const color = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
+      try { localStorage.setItem('brakoll.theme', theme); } catch { /* private mode */ }
+    };
+    apply();
+    dark.addEventListener('change', apply);
+    return () => dark.removeEventListener('change', apply);
+  }, [theme]);
+  const badge = s.data.settings.badge && !s.demo;
+  useEffect(() => {
+    if (!('setAppBadge' in navigator)) return;
+    const n = badge ? overdue(s.data.bills, s.recs, s.today).length + occurrences(s.data.bills, s.recs, s.today, addDays(s.today, 30), s.today, s.data.settings.soonDays).filter((o) => o.status === 'soon' && o.bill.kind === 'bill' && !o.bill.autoMark).length : 0;
+    void (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => undefined);
+  }, [badge, s.data, s.recs, s.today]);
+  return (
+    <LockGate>
+      {s.demo && <div className="banner"><span>Du tittar på ett exempel</span><button type="button" onClick={() => void leaveDemo().then(() => go('hem'))}>Avsluta</button></div>}
+      {update && <div className="banner"><span>En ny version finns</span><button type="button" onClick={() => activate()}>Uppdatera</button></div>}
+      <Route route={route} />
+      <Tabs route={route} />
+      <Overlays />
+      <Toasts />
+    </LockGate>
+  );
+}
+
+export function App() {
+  const s = useApp();
+  if (s.phase === 'loading') return null;
+  if (s.phase === 'failed') return (
+    <main className="page"><Empty icon="warn" title="Appen kom inte åt din data" text={s.error === 'blocked' ? 'Appen är öppen i en annan flik med en äldre version. Stäng den och prova igen.' : 'Dina räkningar ligger kvar i telefonen. Stäng appen helt och öppna den igen. Använder du privat surfning, öppna sidan i ett vanligt fönster.'}><Button kind="main" onClick={() => void boot()}>Prova igen</Button></Empty></main>
+  );
+  return <Shell />;
+}
+
+/** A bug in one screen must never look like lost data. */
+export class Guard extends Component<{ children?: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <main className="page"><Empty icon="warn" title="Något gick fel på den här sidan" text="Dina räkningar är sparade. Gå till startsidan och prova igen."><Button kind="main" onClick={() => { location.hash = '/hem'; location.reload(); }}>Till startsidan</Button></Empty><details className="lead"><summary>Teknisk information</summary><pre>{String(this.state.error.stack ?? this.state.error)}</pre></details></main>;
+  }
+}

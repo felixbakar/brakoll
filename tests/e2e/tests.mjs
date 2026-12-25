@@ -1,0 +1,415 @@
+import assert from 'node:assert/strict';
+
+const N = '\u00a0';
+const txt = async (l) => (await l.innerText()).replaceAll(N, ' ').replace(/\s+/g, ' ').trim();
+/** Waits a moment for the text to appear, the way a person would. */
+const has = async (l, s) => {
+  let t = '';
+  for (let i = 0; i < 40; i++) { t = await txt(l); if (t.includes(s)) return; await new Promise((r) => setTimeout(r, 75)); }
+  assert.fail(`expected "${s}" in "${t.slice(0, 300)}"`);
+};
+const go = async (page, route) => { await page.evaluate((r) => { location.hash = '/' + r; }, route); await page.waitForTimeout(60); };
+const sheet = (page) => page.locator('dialog[open]').last();
+const add = async (page, what) => { await page.getByRole('button', { name: 'Lägg till', exact: true }).click(); await sheet(page).locator('.linkrow', { hasText: what }).first().click(); };
+const saved = (page) => page.waitForTimeout(120);
+
+async function addBill(page, { name, amount, due, method, rule }) {
+  await add(page, 'Räkning');
+  const s = sheet(page);
+  await s.getByLabel('Namn').fill(name);
+  await s.getByLabel('Belopp', { exact: true }).fill(amount);
+  await s.getByLabel(/förfallodag/).fill(due);
+  if (rule) await s.getByLabel('Upprepas').selectOption(rule);
+  if (method) await s.getByLabel('Hur betalas den?').selectOption(method);
+  await s.getByRole('button', { name: 'Lägg till räkning' }).click();
+  await page.waitForSelector('dialog', { state: 'detached' });
+  await saved(page);
+}
+const row = (page, name) => page.locator('main .occ', { hasText: name }).first();
+const demo = async (page, url) => { await page.goto(url); await page.getByText('Titta på ett exempel först').click(); await page.waitForSelector('.hero-sum'); };
+
+export const tests = [
+  ['a bill can be added, paid, undone and survives a reload', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Hyra', amount: '6 450', due: '2026-12-31' });
+    await has(page.locator('.hero'), 'Kvar att betala 6 450 kr');
+    await has(page.locator('.hero'), '0 av 1 betalda');
+    await go(page, 'rakningar');
+    // 31 December is a bank holiday, so the last safe day is the 30th.
+    await has(row(page, 'Hyra'), 'Betala senast ons 30 dec');
+    await row(page, 'Hyra').getByRole('button', { name: /markera som betald/ }).click();
+    await has(page.locator('main'), 'Betalda');
+    await page.locator('.toast').getByRole('button', { name: 'Ångra' }).click();
+    await has(page.locator('.monthsum'), 'Kvar 6 450 kr');
+    await row(page, 'Hyra').getByRole('button', { name: /markera som betald/ }).click();
+    await saved(page);
+    await page.reload();
+    await has(page.locator('.monthsum'), 'Kvar 0 kr');
+    await go(page, 'hem');
+    await has(page.locator('.hero'), 'Allt är betalt');
+    await page.getByRole('button', { name: 'Nästa månad' }).click();
+    await has(page.locator('.hero'), 'Kvar att betala 6 450 kr');
+  }],
+
+  ['a new price leaves paid months alone', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Bredband', amount: '349', due: '2026-10-28' });
+    await go(page, 'hem');
+    await has(page.locator('main'), '2 försenade räkningar');
+    for (let i = 0; i < 2; i++) { await page.locator('.section-bad .punch').first().click(); await saved(page); }
+    await go(page, 'rakningar');
+    await row(page, 'Bredband').locator('.occ-main').click();
+    await sheet(page).getByText('Priser och historik').click();
+    await page.getByRole('button', { name: 'Ändra', exact: true }).click();
+    await has(sheet(page), 'Nästa förfallodag');
+    assert.equal(await sheet(page).getByLabel('Nästa förfallodag').inputValue(), '2026-12-28');
+    await sheet(page).getByLabel('Belopp', { exact: true }).fill('399');
+    await has(sheet(page), 'Det du redan har betalat ändras inte');
+    await sheet(page).getByRole('button', { name: 'Spara' }).click();
+    await saved(page);
+    await page.reload();
+    await has(page.locator('main'), 'Nästa räkning');
+    await has(page.locator('.section', { hasText: 'Nästa räkning' }), '399 kr');
+    const hist = await txt(page.locator('.section', { hasText: 'Historik' }));
+    assert.equal(hist.split('349 kr').length - 1, 2);
+  }],
+
+  ['a varying amount asks what it became', async ({ page, url }) => {
+    await demo(page, url);
+    await go(page, 'rakningar');
+    await row(page, 'Elhandel').locator('.punch').click();
+    await has(sheet(page), 'Vad blev beloppet?');
+    await sheet(page).getByLabel('Elhandel').fill('812,50');
+    await sheet(page).getByRole('button', { name: 'Markera som betald' }).click();
+    await has(page.locator('.section', { hasText: 'Betalda' }), 'Elhandel Betald fre 25 dec 812,50 kr');
+  }],
+
+  ['a pasted invoice fills in the form', async ({ page, url }) => {
+    await page.goto(url);
+    await add(page, 'Klistra in');
+    await sheet(page).getByLabel('Text från fakturan').fill('Karlstads Energi AB\nAtt betala 749,50 kr\nFörfallodatum 2026-12-30\nBankgiro 5050-1055\nOCR 1234567897');
+    await has(sheet(page), 'Karlstads Energi');
+    await sheet(page).getByRole('button', { name: 'Fortsätt' }).click();
+    const s = sheet(page);
+    assert.equal(await s.getByLabel('Belopp', { exact: true }).inputValue(), '749,50');
+    assert.equal(await s.getByLabel(/förfallodag/).inputValue(), '2026-12-30');
+    assert.equal(await s.getByLabel('Upprepas').inputValue(), 'once:1');
+    assert.equal(await s.getByLabel('Kategori').inputValue(), 'el');
+    assert.equal(await s.getByLabel('OCR eller referens').inputValue(), '1234567897');
+    await s.getByRole('button', { name: 'Lägg till räkning' }).click();
+    await go(page, 'rakningar');
+    await row(page, 'Karlstads Energi').locator('.occ-main').click();
+    await has(sheet(page), 'Bankgiro 5050-1055');
+  }],
+
+  ['the form explains what is missing and never loses text by accident', async ({ page, url }) => {
+    await page.goto(url);
+    await add(page, 'Räkning');
+    await sheet(page).getByRole('button', { name: 'Lägg till räkning' }).click();
+    await has(sheet(page), 'Skriv vad räkningen heter');
+    await has(sheet(page), 'Välj ett datum');
+    await sheet(page).getByLabel('Namn').fill('Netflix');
+    assert.equal(await sheet(page).getByLabel('Kategori').inputValue(), 'streaming');
+    await sheet(page).getByRole('button', { name: 'Stäng' }).click();
+    await has(sheet(page), 'Kasta ändringarna?');
+    await sheet(page).getByRole('button', { name: 'Avbryt' }).click();
+    assert.equal(await sheet(page).getByLabel('Namn').inputValue(), 'Netflix');
+    await sheet(page).getByRole('button', { name: 'Stäng' }).click();
+    await sheet(page).getByRole('button', { name: 'Kasta' }).click();
+    assert.equal(await page.locator('dialog').count(), 0);
+  }],
+
+  ['direct debits settle themselves on the bank day', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Elnät', amount: '285', due: '2026-12-27', method: 'autogiro' });
+    await has(page.locator('main'), 'Dras av sig själv');
+    await has(row(page, 'Elnät'), 'Dras mån 28 dec');
+    await page.clock.setFixedTime(new Date('2026-12-27T12:00:00+01:00'));
+    await page.reload();
+    await has(page.locator('.hero'), '0 av 1 betalda');
+    await page.clock.setFixedTime(new Date('2026-12-28T12:00:00+01:00'));
+    await page.reload();
+    await has(page.locator('.hero'), 'Allt är betalt');
+    await go(page, 'rakningar');
+    await has(row(page, 'Elnät'), 'Drogs mån 28 dec');
+  }],
+
+  ['a bank file ticks off bills and adds purchases once', async ({ page, url, tmp, write }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Karlstads Bostads', amount: '6450', due: '2026-12-20' });
+    const file = tmp() + '/bank.csv';
+    write(file, 'Bokföringsdatum;Beskrivning;Belopp\n2026-12-18;KARLSTADS BOSTADS AB;-6450,00\n2026-12-19;ICA MAXI KARLSTAD;-412,50\n2026-12-23;LÖN;21000,00\n2026-10-05;SPOTIFY AB;-119\n2026-11-05;SPOTIFY AB;-119\n2026-12-05;SPOTIFY AB;-119');
+    const read = async () => {
+      await add(page, 'Läs in från banken');
+      const chooser = page.waitForEvent('filechooser');
+      await sheet(page).getByRole('button', { name: 'Välj fil' }).click();
+      await (await chooser).setFiles(file);
+      await page.waitForTimeout(200);
+    };
+    await read();
+    await has(sheet(page), '1 räkning hittades');
+    await has(sheet(page), 'Ser ut som räkningar');
+    await sheet(page).getByRole('button', { name: 'Läs in 6 rader' }).click();
+    await saved(page);
+    await has(page.locator('.hero'), 'Allt är betalt');
+    await go(page, 'mer/utgifter');
+    await has(page.locator('main'), 'ICA MAXI KARLSTAD lör 19 dec, mat 412,50 kr');
+    await read();
+    await has(sheet(page), 'Allt i filen finns redan i appen');
+  }],
+
+  ['the backup restores everything on a new phone', async ({ page, browser, url, tmp }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
+    await go(page, 'mer/backup');
+    await page.getByRole('button', { name: 'Spara backup' }).click();
+    await sheet(page).getByRole('button', { name: 'Med lösenord' }).click();
+    await sheet(page).getByLabel('Välj ett lösenord').fill('kaktus');
+    await sheet(page).getByRole('button', { name: 'Skapa backup' }).click();
+    const dl = page.waitForEvent('download');
+    await sheet(page).getByRole('button', { name: 'Spara filen' }).click();
+    const file = tmp() + '/backup.json';
+    await (await dl).saveAs(file);
+    await has(page.locator('main'), 'Senaste backup');
+
+    const other = await browser.newContext({ locale: 'sv-SE', timezoneId: 'Europe/Stockholm' });
+    const p = await other.newPage();
+    await p.clock.setFixedTime(new Date('2026-12-26T09:30:00+01:00'));
+    await p.goto(url);
+    const restore = async (open) => { await open(); const c = p.waitForEvent('filechooser'); await sheet(p).getByRole('button', { name: 'Välj fil' }).click(); await (await c).setFiles(file); };
+    await restore(() => p.getByText('Läs in en backup').click());
+    await sheet(p).getByLabel('Filens lösenord').fill('fel');
+    await sheet(p).getByRole('button', { name: 'Öppna' }).click();
+    await has(sheet(p), 'Fel lösenord');
+    await sheet(p).getByLabel('Filens lösenord').fill('kaktus');
+    await sheet(p).getByRole('button', { name: 'Öppna' }).click();
+    await has(sheet(p), 'med 1 räkningar');
+    await sheet(p).getByRole('button', { name: 'Läs in', exact: true }).click();
+    await has(p.locator('.hero'), 'Kvar att betala 6 450 kr');
+    await p.reload();
+    await has(p.locator('.hero'), 'Kvar att betala 6 450 kr');
+    // Merging keeps what is only here.
+    await addBill(p, { name: 'Mobil', amount: '195', due: '2026-12-30' });
+    await go(p, 'mer/backup');
+    await restore(() => p.getByRole('button', { name: 'Läs in backup' }).click());
+    await sheet(p).getByLabel('Filens lösenord').fill('kaktus');
+    await sheet(p).getByRole('button', { name: 'Öppna' }).click();
+    await sheet(p).getByRole('button', { name: 'Slå ihop' }).click();
+    await go(p, 'hem');
+    await has(p.locator('.hero'), 'Kvar att betala 6 645 kr');
+    await other.close();
+  }],
+
+  ['a broken or foreign backup changes nothing', async ({ page, url, tmp, write }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
+    const d = tmp();
+    write(d + '/a.json', 'inte json'); write(d + '/b.json', '{"app":"MonsteraTimeline"}');
+    await go(page, 'mer/backup');
+    await page.getByRole('button', { name: 'Läs in backup' }).click();
+    for (const [f, msg] of [['a', 'inte en backup'], ['b', 'annan app']]) {
+      const c = page.waitForEvent('filechooser');
+      await sheet(page).getByRole('button', { name: 'Välj fil' }).click();
+      await (await c).setFiles(`${d}/${f}.json`);
+      await page.waitForTimeout(100);
+      await has(sheet(page), msg);
+    }
+    await page.reload(); await go(page, 'hem');
+    await has(page.locator('.hero'), '6 450 kr');
+  }],
+
+  ['earlier days can be brought back', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
+    await page.clock.setFixedTime(new Date('2026-12-26T09:30:00+01:00'));
+    await page.reload(); await page.waitForSelector('.hero-sum'); await page.waitForTimeout(300);
+    await go(page, 'rakningar'); await row(page, 'Hyra').locator('.occ-main').click();
+    await sheet(page).getByText('Priser och historik').click();
+    await page.locator('.actions').getByText('Ta bort').click();
+    await sheet(page).getByRole('button', { name: 'Ta bort' }).click(); await saved(page);
+    await go(page, 'mer/backup');
+    await page.locator('.occs .txn').last().click();
+    await sheet(page).getByRole('button', { name: 'Gå tillbaka' }).click();
+    await page.waitForTimeout(300);
+    await go(page, 'hem');
+    await has(page.locator('.hero'), '6 450 kr');
+  }],
+
+  ['deleted things wait in the trash', async ({ page, url }) => {
+    await demo(page, url);
+    await go(page, 'rakning/bredband');
+    await page.locator('.actions').getByText('Ta bort').click();
+    await sheet(page).getByRole('button', { name: 'Ta bort' }).click(); await saved(page);
+    await go(page, 'rakningar');
+    assert.equal(await page.locator('.occ', { hasText: 'Bredband' }).count(), 0);
+    await go(page, 'mer/papperskorg');
+    await page.locator('.txn', { hasText: 'Bredband' }).click(); await saved(page);
+    await go(page, 'rakning/bredband');
+    await has(page.locator('main'), 'Historik');
+  }],
+
+  ['the example never mixes with real bills', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Min riktiga', amount: '100', due: '2026-12-31' });
+    await go(page, 'mer/installningar');
+    await page.getByText('Titta på exemplet').click();
+    await page.waitForSelector('.banner');
+    assert.equal(await page.getByText('Min riktiga').count(), 0);
+    await page.reload(); await has(page.locator('.banner'), 'exempel');
+    await page.locator('.banner').getByRole('button', { name: 'Avsluta' }).click();
+    await page.waitForSelector('.banner', { state: 'detached' });
+    await has(page.locator('.hero'), '0 av 1 betalda');
+    await page.reload(); await has(page.locator('.hero'), '100 kr');
+  }],
+
+  ['the forecast and "can I afford it"', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Hyra', amount: '5000', due: '2026-12-28' });
+    await add(page, 'Lön eller annan');
+    await sheet(page).getByLabel('Namn').fill('Lön'); await sheet(page).getByLabel('Belopp', { exact: true }).fill('20000'); await sheet(page).getByLabel(/betalningsdag/).fill('2027-01-25');
+    await sheet(page).getByRole('button', { name: 'Lägg till inkomst' }).click(); await saved(page);
+    await go(page, 'analys');
+    await page.getByRole('button', { name: 'Fyll i saldo' }).click();
+    await sheet(page).getByLabel('Saldo just nu').fill('8000');
+    await sheet(page).getByRole('button', { name: 'Spara' }).click(); await saved(page);
+    await has(page.locator('.tiles'), 'Som lägst 3 000 kr');
+    await page.getByLabel('Det kostar').fill('3500');
+    await has(page.locator('main'), 'Inte då');
+    await page.getByLabel('Köper den').fill('2027-01-26');
+    await has(page.locator('main'), 'Ja. Som lägst');
+  }],
+
+  ['shared bills are tracked until paid back', async ({ page, url }) => {
+    await page.goto(url);
+    await add(page, 'Räkning');
+    const s = sheet(page);
+    await s.getByLabel('Namn').fill('Hyra'); await s.getByLabel('Belopp', { exact: true }).fill('6000'); await s.getByLabel(/förfallodag/).fill('2026-12-28');
+    await s.getByText('OCR, delning och fler val').click();
+    await s.getByLabel('Delas med någon').check();
+    await s.getByLabel('Med vem?').fill('Sam');
+    await s.getByRole('button', { name: 'Lägg till räkning' }).click();
+    await row(page, 'Hyra').locator('.punch').click(); await saved(page);
+    await go(page, 'mer/delat');
+    await has(page.locator('.tiles'), 'Att få tillbaka 3 000 kr');
+    await page.getByRole('button', { name: 'Allt återbetalt' }).click();
+    await has(page.locator('main'), 'Allt är uppgjort');
+  }],
+
+  ['photos of a bill are kept', async ({ page, url, tmp, write }) => {
+    await demo(page, url);
+    const file = tmp() + '/kvitto.png';
+    write(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64'));
+    await go(page, 'rakningar'); await row(page, 'Hyra').locator('.occ-main').click();
+    const c = page.waitForEvent('filechooser');
+    await sheet(page).getByText('Lägg till bild').click();
+    await (await c).setFiles(file);
+    await sheet(page).locator('.photos img').waitFor();
+    await page.reload(); await page.waitForSelector('.page-head'); await row(page, 'Hyra').locator('.occ-main').click();
+    await sheet(page).locator('.photos img').waitFor();
+    assert.ok(await sheet(page).locator('.photos img').evaluate((i) => i.decode().then(() => i.naturalWidth > 0)));
+  }],
+
+  ['the code lock keeps others out and lets the owner in', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
+    await go(page, 'mer/installningar');
+    await page.getByLabel(/Fråga efter kod/).click();
+    const pin = async (root, code) => { for (const d of code) await root.getByRole('button', { name: d, exact: true }).click(); await page.waitForTimeout(500); };
+    await pin(sheet(page), '1357'); await pin(sheet(page), '1357');
+    await page.waitForSelector('dialog', { state: 'detached' });
+    await page.reload();
+    await has(page.locator('.lock'), 'Skriv din kod');
+    assert.equal(await page.getByText('Hyra').count(), 0);
+    await pin(page.locator('.lock'), '0000'); await has(page.locator('.lock'), 'Fel kod');
+    await pin(page.locator('.lock'), '1357');
+    await page.waitForSelector('.page');
+  }],
+
+  ['reloading any page works and unknown addresses lead home', async ({ page, url }) => {
+    await demo(page, url);
+    for (const r of ['rakningar', 'rakning/hyra', 'analys', 'mer/budget', 'mer/installningar']) { await go(page, r); await page.reload(); assert.ok(await page.locator('main h1').first().isVisible(), r); }
+    await go(page, 'finns-inte'); await has(page.locator('main'), 'Hit leder ingen väg');
+    const res = await page.goto(url + 'nagot/annat');
+    assert.equal(res.status(), 404);
+    await page.waitForURL(url); await page.waitForSelector('.page');
+  }, { expect: ['404'] }],
+
+  ['every screen fits a narrow phone and every control has a name', async ({ page, url }) => {
+    await demo(page, url);
+    for (const r of ['hem', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/installningar']) {
+      await go(page, r);
+      const bad = await page.evaluate(() => {
+        const out = [];
+        if (document.documentElement.scrollWidth > innerWidth) out.push('overflow ' + document.documentElement.scrollWidth);
+        for (const b of document.querySelectorAll('button, a, input, select, textarea')) {
+          const name = b.getAttribute('aria-label') || b.textContent.trim() || (b.id && document.querySelector(`label[for="${b.id}"]`)?.textContent);
+          if (!name) out.push('no name: ' + b.outerHTML.slice(0, 120));
+          const q = b.getBoundingClientRect();
+          if (q.width && (q.right > innerWidth + 1 || q.left < -1)) out.push('outside: ' + (name || '').slice(0, 40));
+        }
+        return out;
+      });
+      assert.deepEqual(bad, [], r);
+    }
+  }, { width: 320 }],
+
+  ['text is readable against its background', async ({ page, url }) => contrast(page, url)],
+  ['text is readable in dark mode', async ({ page, url }) => contrast(page, url), { dark: true }],
+
+  ['works offline after the first visit', async ({ page, context, url }) => {
+    await page.goto(url);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await addBill(page, { name: 'Hyra', amount: '6450', due: '2030-12-31' });
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForSelector('.hero');
+    await go(page, 'rakningar'); await page.reload();
+    await has(page.locator('main'), 'Räkningar');
+    await context.setOffline(false);
+  }, { sw: true, clock: false, only: 'chromium' }],
+
+  ['a new version updates the app and keeps the data', async ({ page, url, publish, nextVersion }) => {
+    await page.goto(url);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await addBill(page, { name: 'Hyra', amount: '6450', due: '2030-12-30' });
+    publish(nextVersion());
+    await go(page, 'mer/installningar');
+    await page.getByText('Leta efter ny version').click();
+    await page.locator('.banner').getByRole('button', { name: 'Uppdatera' }).click();
+    await page.waitForFunction(() => document.body.innerText.includes('Bra koll 99.0.0'));
+    await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click();
+    await has(page.locator('main'), 'Hyra');
+  }, { sw: true, clock: false, only: 'chromium' }],
+];
+
+async function contrast(page, url) {
+  await demo(page, url);
+  const check = () => page.evaluate(() => {
+    const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    const rgb = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+    const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const out = new Set();
+    const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document;
+    const walker = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const el = walker.currentNode.parentElement;
+      if (!walker.currentNode.data.trim() || !el || el.closest('svg, .sr, :disabled, .cal-out') || !el.getClientRects().length) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden') continue;
+      let bg = null;
+      for (let e = el; e && !bg; e = e.parentElement) { if (e.classList.contains('envelope')) { bg = rgb(getComputedStyle(e, '::before').backgroundColor); break; } const c = rgb(getComputedStyle(e).backgroundColor); if (c[3] > 250) bg = c; }
+      bg ??= rgb(getComputedStyle(document.documentElement).backgroundColor);
+      const a = lum(rgb(cs.color)), b = lum(bg), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      const px = parseFloat(cs.fontSize), large = px >= 24 || (px >= 18.6 && Number(cs.fontWeight) >= 700);
+      if (k < (large ? 3 : 4.5)) out.add(`${k.toFixed(2)} "${walker.currentNode.data.trim().slice(0, 30)}" ${el.className}`);
+    }
+    return [...out];
+  });
+  for (const r of ['hem', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/abonnemang', 'mer/budget', 'mer/lan', 'mer/delat', 'mer/installningar']) { await go(page, r); assert.deepEqual(await check(), [], r); }
+  await go(page, 'rakningar'); await page.getByRole('button', { name: 'Kalender' }).click(); assert.deepEqual(await check(), [], 'calendar');
+  await row(page, '').count(); await go(page, 'hem');
+  await page.locator('.stub').first().click(); assert.deepEqual(await check(), [], 'slip');
+  await page.keyboard.press('Escape'); await add(page, 'Räkning'); await sheet(page).getByRole('button', { name: 'Lägg till räkning' }).click(); assert.deepEqual(await check(), [], 'form');
+}

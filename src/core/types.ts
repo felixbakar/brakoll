@@ -1,0 +1,136 @@
+import type { ISO } from './dates.ts';
+import type { Ore } from './money.ts';
+
+export interface Entity {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Soft delete: the record stays so that undo, the trash and merging backups work. */
+  deletedAt?: number | null;
+}
+
+export type Unit = 'once' | 'week' | 'month';
+
+/**
+ * One stretch of a bill's life with a fixed price and rhythm. A new price or a new
+ * due day adds a term, so what was already paid keeps its own history.
+ */
+export interface Term {
+  start: ISO;
+  /** Last date (inclusive) this term may produce. Set when a later term replaces it. */
+  until?: ISO | null;
+  unit: Unit;
+  every: number;
+  /** Always the last day of the month. */
+  eom?: boolean;
+  /** Wanted day of month when `start` itself was clamped, such as 31 for a start on 28 Feb. */
+  day?: number | null;
+  amount: Ore;
+}
+
+export type Method = 'manual' | 'autogiro' | 'efaktura' | 'card' | 'swish';
+
+export interface Bill extends Entity {
+  kind: 'bill' | 'income';
+  name: string;
+  category: string;
+  method: Method;
+  terms: Term[];
+  /** Last date (inclusive) the bill exists. */
+  end?: ISO | null;
+  paused?: boolean;
+  giro: string;
+  ocr: string;
+  /** Mark as paid by itself on the day the money is drawn. */
+  autoMark: boolean;
+  /** The amount changes from time to time, such as electricity. */
+  variable: boolean;
+  /** My part in percent. 100 = not shared. */
+  share: number;
+  shareWith: string;
+  subscription: boolean;
+  bindingUntil?: ISO | null;
+  noticeMonths?: number | null;
+  note: string;
+}
+
+/** What the user did with one due date. The id is `${billId}|${nominal}`. */
+export interface Rec extends Entity {
+  billId: string;
+  nominal: ISO;
+  status?: 'paid' | 'skipped' | null;
+  paidOn?: ISO | null;
+  /** Frozen when paid, or a one-time amount for this due date. */
+  amount?: Ore | null;
+  due?: ISO | null;
+  note?: string;
+  auto?: boolean;
+  /** When the other person paid back their part. */
+  settledOn?: ISO | null;
+  files?: string[];
+  /** Fingerprint of the bank row that settled it. */
+  txHash?: string | null;
+}
+
+export interface Txn extends Entity {
+  date: ISO;
+  /** Always positive; `kind` gives the direction. */
+  amount: Ore;
+  kind: 'expense' | 'income';
+  category: string;
+  text: string;
+  hash?: string | null;
+}
+
+export interface Budget extends Entity { amount: Ore }
+
+export interface Deposit { id: string; date: ISO; amount: Ore }
+export interface Goal extends Entity {
+  name: string;
+  target: Ore;
+  deadline?: ISO | null;
+  deposits: Deposit[];
+  /** Planned saving per month. */
+  monthly: Ore;
+}
+
+export interface Loan extends Entity {
+  name: string;
+  balance: Ore;
+  asOf: ISO;
+  /** Yearly interest in percent. */
+  rate: number;
+  payment: Ore;
+  fee: Ore;
+}
+
+export interface CustomCategory { id: string; name: string; icon: string }
+
+export interface Settings extends Entity {
+  theme: 'auto' | 'light' | 'dark';
+  /** First day of the money month: 1 = calendar month, 25 = from payday. */
+  periodDay: number;
+  soonDays: number;
+  balance: { amount: Ore; date: ISO } | null;
+  /** Everyday spending per day used by the forecast. */
+  dailySpend: Ore;
+  floor: Ore;
+  categories: CustomCategory[];
+  rules: { match: string; category: string }[];
+  remindDays: number;
+  lastBackup: number | null;
+  lock: { salt: string; hash: string; length: number } | null;
+  lockAfterMin: number;
+  badge: boolean;
+  partner: string;
+}
+
+export interface Data {
+  bills: Bill[];
+  recs: Rec[];
+  txns: Txn[];
+  budgets: Budget[];
+  goals: Goal[];
+  loans: Loan[];
+  settings: Settings;
+}

@@ -1,0 +1,11 @@
+node_modules
+dist
+.claude
+shots
+.DS_Store
+# Backups and bank files must never end up in the repository
+*backup*.json
+brakoll-*.json
+*.csv
+*.xlsx
+*.ics
