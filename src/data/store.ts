@@ -1,3 +1,4 @@
+import { choosePalette } from '../core/categories.ts';
 import { useSyncExternalStore } from 'react';
 import { localToday, type ISO } from '../core/dates.ts';
 import { makeBackup } from '../core/backup.ts';
@@ -28,7 +29,7 @@ export const getState = () => state;
 export const useApp = (): State => useSyncExternalStore(subscribe, getState);
 export const useToasts = (): Toast[] => useSyncExternalStore(subscribe, () => toasts);
 
-function set(patch: Partial<State>) { state = { ...state, ...patch }; emit(); }
+function set(patch: Partial<State>) { state = { ...state, ...patch }; choosePalette(state.data.settings.palette); emit(); }
 const index = (recs: Rec[]): RecMap => new Map(recs.map((r) => [r.id, r]));
 
 let toastId = 0;

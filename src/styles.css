@@ -522,6 +522,10 @@ body:has(.sticky) .page { padding-bottom: 0; }
 .searchbox input { padding-left: 45px; }
 .searchbox input::-webkit-search-cancel-button { filter: grayscale(1); cursor: pointer; }
 .toolbar .btn { min-height: 54px; align-self: flex-start; }
+.palettes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.palettes button { display: grid; gap: 8px; padding: 9px 9px 10px; border-radius: 15px; background: var(--card); text-align: center; font-size: 14px; font-weight: 500; }
+.palettes button[aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--ink); font-weight: 700; }
+.palettes span { display: grid; gap: 3px; } .palettes i { height: 11px; border-radius: 4px; background: var(--c); }
 .iconpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 8px; margin-bottom: 16px; }
 .iconpick button { height: 50px; display: grid; place-items: center; border-radius: 13px; background: var(--card); }
 .iconpick .on { background: var(--accent); color: var(--on-accent); }

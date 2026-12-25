@@ -135,6 +135,8 @@ export interface Settings extends Entity {
   theme: 'auto' | 'light' | 'dark';
   /** False until the user has picked a theme; the app is dark until then. */
   themeChosen: boolean;
+  /** Colours of the bills. */
+  palette: 'klar' | 'pastell' | 'neon' | 'dov';
   /** First day of the money month: 1 = calendar month, 25 = from payday. */
   periodDay: number;
   soonDays: number;

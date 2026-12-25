@@ -30,11 +30,48 @@ const COLORS: Record<string, string> = {
   halsa: '#ff6f91', husdjur: '#e3b07c', hem: '#5fd48f', teknik: '#7cc4ff', noje: '#ffbe3d', klader: '#dd8bff', myndighet: '#a9b8d4', ovrigt: '#a5b8b1', lon: '#3ddc97', bidrag: '#3ddc97', 'annan-inkomst': '#3ddc97',
 };
 const EXTRA = ['#ff9de2', '#9be15d', '#8fa6ff', '#ffc27a', '#5fe0cf', '#f28cff', '#ffe07a', '#7ad0ff'];
-export function categoryColor(id: string): string {
+function plainColor(id: string): string {
   if (COLORS[id]) return COLORS[id];
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return EXTRA[h % EXTRA.length];
+}
+
+export type Palette = 'klar' | 'pastell' | 'neon' | 'dov';
+export const PALETTES: [Palette, string][] = [['klar', 'Klara'], ['pastell', 'Pastell'], ['neon', 'Neon'], ['dov', 'Dova']];
+/** Lightness to choose from and strength, in OKLCH. All are light enough for dark text on top. */
+const TUNE: Record<Exclude<Palette, 'klar'>, [number[], number]> = { pastell: [[0.88], 0.075], neon: [[0.73, 0.77, 0.81, 0.85, 0.89], 0.26], dov: [[0.74], 0.075] };
+
+/** The strongest colour of a hue and lightness that a screen can show, up to a limit. */
+function strongest(L: number, limit: number, hue: number): { c: number; hex: string } {
+  for (let c = limit; ; c -= 0.005) {
+    const a = c * Math.cos(hue), k = c * Math.sin(hue), x = (L + 0.3963377774 * a + 0.2158037573 * k) ** 3, y = (L - 0.1055613458 * a - 0.0638541728 * k) ** 3, z = (L - 0.0894841775 * a - 1.291485548 * k) ** 3;
+    const rgb = [4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z, -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z, -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z];
+    if (c > 0.005 && rgb.some((v) => v < -0.0005 || v > 1.0005)) continue;
+    return { c, hex: '#' + rgb.map((v) => { const u = Math.min(1, Math.max(0, v)); return Math.round((u <= 0.0031308 ? u * 12.92 : 1.055 * u ** (1 / 2.4) - 0.055) * 255).toString(16).padStart(2, '0'); }).join('') };
+  }
+}
+
+/** The same hue in another palette. */
+export function tuned(hex: string, palette: Palette): string {
+  if (palette === 'klar') return hex;
+  const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s, was = Math.hypot(A, B), [lights, C] = TUNE[palette];
+  // Grey categories stay close to grey.
+  const limit = was < 0.06 ? Math.min(C, was) : C;
+  return lights.map((L) => strongest(L, limit, Math.atan2(B, A))).reduce((x, y) => (y.c > x.c ? y : x)).hex;
+}
+
+let palette: Palette = 'klar';
+const mixed = new Map<string, string>();
+/** Set by the store when the settings are read or changed. */
+export function choosePalette(p: Palette) { if (p !== palette) { palette = p; mixed.clear(); } }
+export function colorIn(id: string, p: Palette): string { return tuned(plainColor(id), p); }
+export function categoryColor(id: string): string {
+  let c = mixed.get(id);
+  if (!c) mixed.set(id, c = colorIn(id, palette));
+  return c;
 }
 
 export const INCOME_IDS = new Set(['lon', 'bidrag', 'annan-inkomst']);

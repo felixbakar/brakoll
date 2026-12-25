@@ -88,7 +88,7 @@ export function readSettings(v: unknown): Settings {
   const bal = obj(r.balance), lock = obj(r.lock);
   return {
     ...(r as object), ...base({ ...r, id: 'settings' }), id: 'settings',
-    theme: !r.themeChosen ? 'dark' : r.theme === 'light' || r.theme === 'dark' ? r.theme : 'auto', themeChosen: bool(r.themeChosen), periodDay: int(r.periodDay, 1, 1, 28), soonDays: int(r.soonDays, 5, 0, 30),
+    theme: !r.themeChosen ? 'dark' : r.theme === 'light' || r.theme === 'dark' ? r.theme : 'auto', themeChosen: bool(r.themeChosen), palette: r.palette === 'pastell' || r.palette === 'neon' || r.palette === 'dov' ? r.palette : 'klar', periodDay: int(r.periodDay, 1, 1, 28), soonDays: int(r.soonDays, 5, 0, 30),
     balance: bal && isISO(bal.date) && typeof bal.amount === 'number' ? { amount: int(bal.amount, 0), date: bal.date, at: int(bal.at, 0, 0, 1e14) } : null,
     dailySpend: int(r.dailySpend, 0, -1), floor: int(r.floor, 0, 0),
     categories: (Array.isArray(r.categories) ? r.categories : []).map(obj).filter((c): c is Raw => !!c && idOk(c.id)).map((c) => ({ id: c.id as string, name: str(c.name, 'Kategori'), icon: str(c.icon, 'dots') })),

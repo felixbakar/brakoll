@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { currentTerm, yearlyCost } from '../core/bills.ts';
-import { categoryColor, categoryOf } from '../core/categories.ts';
+import { categoryColor, categoryOf, colorIn, PALETTES } from '../core/categories.ts';
 import { periodRange, periodOf } from '../core/period.ts';
 import { formatDate, nthDay } from '../core/dates.ts';
 import { formatKrRounded } from '../core/money.ts';
@@ -41,7 +41,9 @@ export function SettingsPage() {
   const suggested = salary ? Math.min(28, Number(currentTerm(salary).start.slice(8))) : 25;
   return (
     <Page title="Inställningar" backTo="mer">
-      <Section title="Utseende"><Segments label="Tema" value={s.theme} onChange={(theme) => void updateSettings({ theme, themeChosen: true })} options={[['dark', 'Mörkt'], ['light', 'Ljust'], ['auto', 'Auto']]} /></Section>
+      <Section title="Utseende"><Segments label="Tema" value={s.theme} onChange={(theme) => void updateSettings({ theme, themeChosen: true })} options={[['dark', 'Mörkt'], ['light', 'Ljust'], ['auto', 'Auto']]} />
+        <div className="palettes" role="group" aria-label="Färger på räkningarna">{PALETTES.map(([id, name]) => <button key={id} type="button" aria-pressed={s.palette === id} onClick={() => void updateSettings({ palette: id })}><span aria-hidden="true">{['boende', 'el', 'streaming', 'internet', 'forsakring'].map((c) => <i key={c} style={{ '--c': colorIn(c, id) }} />)}</span>{name}</button>)}</div>
+      </Section>
       <Section title="Månaden">
         <SelectField label="Månaden börjar" value={String(s.periodDay)} onChange={(v) => void updateSettings({ periodDay: Number(v) })} options={Array.from({ length: 28 }, (_, i) => [String(i + 1), i === 0 ? 'Den 1:a, som vanligt' : i + 1 === suggested ? `Den ${nthDay(i + 1)}, på lönedagen` : `Den ${nthDay(i + 1)}`])} hint={s.periodDay === 1 ? 'Välj lönedagen om du hellre vill se vad varje lön ska räcka till.' : `Nu: ${formatDate(range.from, today)} till ${formatDate(range.to, today)}`} />
         <SelectField label="Visa under Betala nu" value={String(s.soonDays)} onChange={(v) => void updateSettings({ soonDays: Number(v) })} options={[['1', '1 dag före'], ['3', '3 dagar före'], ['5', '5 dagar före'], ['7', 'En vecka före'], ['10', '10 dagar före'], ['14', 'Två veckor före']]} />

@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 3.1.0 – 2026-12-25
+
+- The colours of the bills can be chosen in the settings: Klara, Pastell, Neon or Dova. A test makes sure that the text can be read on every colour.
+
 ## 3.0.1 – 2026-12-25
 
 - Fixed: a short name and its amount could end up on two lines although there was room for both on one.

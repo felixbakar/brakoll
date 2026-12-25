@@ -278,6 +278,12 @@ export const tests = [
     await main.locator('.strip .stub-paid').click(); await has(sheet(page).locator('.stubcard-paid .pill'), 'Betald fre 25 dec'); await ctx.close();
   }],
 
+  ['the colours of the bills can be changed', async ({ page, url }) => {
+    await demo(page, url); const bg = () => page.locator('.ticket', { hasText: 'Hyra' }).first().evaluate((e) => getComputedStyle(e).backgroundColor), before = await bg();
+    await go(page, 'mer/installningar'); await page.getByRole('button', { name: 'Pastell' }).click(); assert.equal(await page.getByRole('button', { name: 'Pastell' }).getAttribute('aria-pressed'), 'true');
+    await go(page, 'hem'); const after = await bg(); assert.notEqual(after, before); await saved(page); await page.reload(); await page.waitForSelector('.ticket'); assert.equal(await bg(), after);
+  }],
+
   ['the search answers questions', async ({ page, url }) => {
     await demo(page, url); await page.getByRole('button', { name: 'Sök', exact: true }).click();
     const s = sheet(page), box = s.getByRole('searchbox'), answer = s.locator('.answer');
