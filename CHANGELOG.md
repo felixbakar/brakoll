@@ -2,6 +2,17 @@
 
 Newest version first.
 
+## 1.5.0 – 2026-12-25
+
+- Shared bills know who pays the invoice. When the other person does, only my part is shown, as a payment to them, and the page for shared bills nets what both owe.
+- Links with shared bills turn around both the percentage and who pays.
+- iPhone users get told to use the home screen icon, because Safari may clear a website's storage after a week without a visit. Other browsers get an install button.
+- The browser is asked to protect the storage after the first save.
+- Categories learned from bank rows can be seen and forgotten in the settings.
+- Fixed: a direct debit the user had unticked was ticked again at the next start.
+- Fixed: a payment made on the same day as the balance was typed in did not lower the forecast.
+- Fixed: the trash was never emptied. Things are now removed for good after 90 days.
+
 ## 1.4.0 – 2026-12-25
 
 - Bills that vary are estimated from history: last year's bill for the same month scaled by this year's level, or the mean of the last three. Guesses are marked "ca" and are never saved as real amounts without the user.

@@ -36,7 +36,7 @@ export function StartPage() {
     void commit(good.map(({ preset: p, amount, day, method }) => {
       const d = Number(day), start = nextWithDay(d, today);
       const auto = p.income || method === 'autogiro' || method === 'card';
-      return { table: 'bills', value: fresh({ kind: p.income ? 'income' : 'bill', name: p.name, category: p.category, method: p.income ? 'autogiro' : method, terms: [{ start, unit: 'month', every: 1, eom: d === 31, day: d < 31 && d > Number(start.slice(8)) ? d : null, amount: parseAmount(amount)! }], giro: '', ocr: '', autoMark: !!auto, variable: !!p.variable, share: 100, shareWith: '', subscription: !!p.sub, note: '', paused: false }) as Bill };
+      return { table: 'bills', value: fresh({ kind: p.income ? 'income' : 'bill', name: p.name, category: p.category, method: p.income ? 'autogiro' : method, terms: [{ start, unit: 'month', every: 1, eom: d === 31, day: d < 31 && d > Number(start.slice(8)) ? d : null, amount: parseAmount(amount)! }], giro: '', ocr: '', autoMark: !!auto, variable: !!p.variable, share: 100, shareWith: '', payer: 'me', subscription: !!p.sub, note: '', paused: false }) as Bill };
     }), `${good.length} tillagda`);
     go('hem');
   };

@@ -12,11 +12,11 @@ const recChange = (o: Occ, patch: Partial<Rec>): Change => ({ table: 'recs', val
 
 export function pay(o: Occ, opts: { on?: ISO; amount?: Ore; txHash?: string } = {}) {
   // The amount is frozen here, so later price changes never alter what was paid.
-  const change = recChange(o, { status: 'paid', paidOn: opts.on ?? getState().today, amount: opts.amount ?? o.amount, due: o.due, auto: false, approx: false, ...(opts.txHash ? { txHash: opts.txHash } : {}) });
+  const change = recChange(o, { status: 'paid', paidOn: opts.on ?? getState().today, amount: opts.amount ?? o.amount, due: o.due, auto: false, approx: false, held: false, ...(opts.txHash ? { txHash: opts.txHash } : {}) });
   return commit([change], o.bill.kind === 'income' ? `${o.bill.name} mottagen` : `${o.bill.name} betald`);
 }
 export function unpay(o: Occ) {
-  return commit([recChange(o, { status: null, paidOn: null, auto: false, approx: false, ...(getState().recs.get(o.id)?.approx ? { amount: null } : {}), settledOn: null, txHash: null })], `${o.bill.name} är obetald igen`);
+  return commit([recChange(o, { status: null, paidOn: null, auto: false, approx: false, held: true, ...(getState().recs.get(o.id)?.approx ? { amount: null } : {}), settledOn: null, txHash: null })], `${o.bill.name} är obetald igen`);
 }
 export function skip(o: Occ) {
   return commit([recChange(o, { status: 'skipped', paidOn: null, amount: o.amount, due: o.due })], `${o.bill.name} överhoppad`);
@@ -29,6 +29,12 @@ export function payMany(list: Occ[]) {
 }
 export function settle(list: Occ[]) {
   return commit(list.map((o) => recChange(o, { settledOn: getState().today })), 'Markerat som återbetalt');
+}
+
+/** Squares things with one person: what they owed is paid back, my parts are sent. */
+export function settleAll(owed: Occ[], debts: Occ[]) {
+  const today = getState().today;
+  return commit([...owed.map((o) => recChange(o, { settledOn: today })), ...debts.map((o) => recChange(o, { status: 'paid', paidOn: today, amount: o.amount, due: o.due, auto: false, approx: false }))], 'Allt är uppgjort');
 }
 
 /** Direct debits and salaries mark themselves on the bank day the money moves. */

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyTerm, estimate, lastHandled, nextOpen, occurrences, overdue, toAutoSettle, yearlyCost } from '../../src/core/bills.ts';
 import { bill, data, rec, recMap } from './helpers.ts';
-import { balanceToday, billAccount, byCategory, forecast, insights, monthTotals, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
+import { iOwe, balanceToday, billAccount, byCategory, forecast, insights, monthTotals, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
 import { balanceNow, payoffPlan } from '../../src/core/loans.ts';
 import { toIcs } from '../../src/core/ics.ts';
 
@@ -200,4 +200,28 @@ test('varying bills are estimated from history', () => {
 test('loans count themselves down', () => {
   const l = { id: 'a', createdAt: 0, updatedAt: 0, name: 'x', balance: kr(10000), rate: 12, fee: 0, payment: kr(1100), asOf: '2026-10-25' };
   assert.equal(balanceNow(l, '2026-11-24'), kr(10000)); assert.equal(balanceNow(l, '2026-11-25'), kr(9000)); assert.equal(balanceNow(l, T), kr(9000 + 90 - 1100)); assert.equal(balanceNow(l, '2030-01-01'), 0);
+});
+
+test('a bill someone else pays only concerns my part', () => {
+  const b = bill({ id: 'e', start: '2026-12-27', amount: kr(1000), share: 40, shareWith: 'Sam', payer: 'other', method: 'autogiro', autoMark: true });
+  const d = data({ bills: [b], settings: { balance: { amount: kr(5000), date: T } } });
+  const [o] = occurrences([b], recMap(), '2026-12-01', '2026-12-31', T);
+  assert.equal(o.amount, kr(400)); assert.equal(o.mine, kr(400)); assert.equal(o.payBy, '2026-12-27'); assert.equal(o.status, 'soon');
+  assert.equal(toAutoSettle([b], recMap(), '2026-12-30').length, 0);
+  assert.deepEqual(iOwe(d, recMap(), T).map((x) => x.amount), [kr(400)]);
+  assert.equal(owedToMe(d, recMap(rec('e', '2026-12-27', { amount: kr(400) })), T).length, 0);
+  assert.equal(yearlyCost(b, T), kr(4800)); assert.equal(summarize(d, recMap(), '2026-12', T).billTotal, kr(400));
+  assert.equal(forecast(d, recMap(), T, 5)!.low.balance, kr(4600));
+});
+
+test('a payment on the same day as the balance counts only when it came later', () => {
+  const b = bill({ id: 'h', start: '2026-12-28', amount: kr(5000) });
+  const d = (at: number) => data({ bills: [b], settings: { balance: { amount: kr(8000), date: T, at } }, txns: [{ id: 't', date: T, createdAt: 50, amount: kr(100), kind: 'expense', category: 'mat', text: '' }] });
+  const paid = recMap(rec('h', '2026-12-28', { paidOn: T, amount: kr(5000), updatedAt: 100 }));
+  assert.equal(balanceToday(d(60), paid, T), kr(3000)); assert.equal(balanceToday(d(10), paid, T), kr(2900)); assert.equal(balanceToday(d(200), paid, T), kr(8000)); assert.equal(balanceToday(d(0), paid, T), kr(8000));
+});
+
+test('an unticked direct debit stays unticked', () => {
+  const b = bill({ start: '2026-11-28', method: 'autogiro', autoMark: true });
+  assert.equal(toAutoSettle([b], recMap(rec('b1', '2026-11-28', { status: null, held: true })), '2026-12-10').length, 0);
 });

@@ -36,6 +36,7 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
   const [shared, setShared] = useState((bill?.share ?? 100) < 100);
   const [share, setShare] = useState(String(bill && bill.share < 100 ? bill.share : 50));
   const [shareWith, setShareWith] = useState(bill?.shareWith || data.settings.partner);
+  const [payer, setPayer] = useState<'me' | 'other'>(bill?.payer ?? 'me');
   const [subscription, setSubscription] = useState(bill?.subscription ?? false);
   const [binding, setBinding] = useState<string>(bill?.bindingUntil ?? '');
   const [notice, setNotice] = useState(bill?.noticeMonths ? String(bill.noticeMonths) : '');
@@ -64,6 +65,7 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
     end: end && isISO(due) && end < due ? 'Slutdagen är före nästa förfallodag' : null,
   };
   const bad = Object.values(errors).some(Boolean);
+  const theirs = shared && payer === 'other';
   const show = (k: keyof typeof errors) => (tried ? errors[k] : null);
   const giroInfo = giro.trim() ? readGiro(giro) : null;
   const ocrState = checkOcr(ocr);
@@ -88,7 +90,7 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
     void saveBill({
       kind: income ? 'income' : 'bill', name: name.trim(), category: category || (income ? 'lon' : 'ovrigt'), method: income ? 'autogiro' : method,
       autoMark: income || isAutomatic({ kind: 'bill', method }) || method === 'efaktura' ? autoMark : false, variable, giro: giroInfo && giroInfo.kind !== 'other' ? giroInfo.formatted : giro.trim(), ocr: ocr.trim(),
-      share: shared ? Math.round(Number(share)) : 100, shareWith: shared ? shareWith.trim() : '', subscription, bindingUntil: isISO(binding) ? binding : null, noticeMonths: notice && Number(notice) >= 0 ? Math.round(Number(notice)) : null,
+      share: shared ? Math.round(Number(share)) : 100, shareWith: shared ? shareWith.trim() : '', payer: shared ? payer : 'me', subscription, bindingUntil: isISO(binding) ? binding : null, noticeMonths: notice && Number(notice) >= 0 ? Math.round(Number(notice)) : null,
       end: isISO(end) ? end : null, note: note.trim(), paused: bill?.paused ?? false,
     }, next, bill ?? null);
   };
@@ -98,12 +100,12 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
     <Sheet title={bill ? `Ändra ${bill.name}` : income ? 'Ny inkomst' : 'Ny räkning'} dirty={() => touched.current} footer={<Button kind="main" full onClick={submit}>{bill ? 'Spara' : income ? 'Lägg till inkomst' : 'Lägg till räkning'}</Button>}>
       {!bill && !income && !draft && <button type="button" className="tip" onClick={() => { closeSheet(); openSheet(<PasteSheet />); }}><Icon name="paste" /><span>Har du fakturan framför dig? <b>Klistra in den i stället</b></span></button>}
       <TextField label="Namn" value={name} onChange={track(rename)} error={show('name')} placeholder={income ? 'Lön' : 'Hyra, el, mobil …'} />
-      <AmountField label="Belopp" value={amount.text} onChange={track(amount.setText)} error={show('amount') ?? (amount.text && amount.value === null ? errors.amount : null)} hint={priceChanged && handled ? `Gäller från ${isISO(due) ? formatDate(due, today) : 'nästa förfallodag'}. Det du redan har betalat ändras inte.` : undefined} />
+      <AmountField label={theirs ? 'Hela räkningen' : 'Belopp'} value={amount.text} onChange={track(amount.setText)} error={show('amount') ?? (amount.text && amount.value === null ? errors.amount : null)} hint={priceChanged && handled ? `Gäller från ${isISO(due) ? formatDate(due, today) : 'nästa förfallodag'}. Det du redan har betalat ändras inte.` : undefined} />
       <DateField label={bill || unit === 'once' ? (income ? 'Nästa betalningsdag' : 'Nästa förfallodag') : income ? 'Första betalningsdag' : 'Första förfallodag'} value={due} onChange={track(setDue)} error={show('due')} />
       <SelectField label="Upprepas" value={rule} onChange={track(setRule)} options={rules} />
       {unit === 'month' && isISO(due) && isLastOfMonth(due) && Number(due.slice(8)) < 31 && <Toggle label="Alltid sista dagen i månaden" value={eom} onChange={track(setEom)} />}
-      {!income && <SelectField label="Hur betalas den?" value={method} onChange={track((v: string) => { setMethod(v as Method); setAutoMark(v === 'autogiro' || v === 'card'); })} options={[['manual', 'Jag betalar själv i banken'], ['autogiro', 'Autogiro, dras av sig själv'], ['efaktura', 'E-faktura som jag godkänner'], ['card', 'Dras på mitt kort'], ['swish', 'Swish']]} />}
-      {(income || method === 'autogiro' || method === 'card' || method === 'efaktura') && <Toggle label={income ? 'Markera som mottagen automatiskt' : 'Markera som betald automatiskt'} hint={income ? 'Bockas av på bankdagen den kommer.' : 'Bockas av på bankdagen pengarna dras.'} value={autoMark} onChange={track(setAutoMark)} />}
+      {!income && !theirs && <SelectField label="Hur betalas den?" value={method} onChange={track((v: string) => { setMethod(v as Method); setAutoMark(v === 'autogiro' || v === 'card'); })} options={[['manual', 'Jag betalar själv i banken'], ['autogiro', 'Autogiro, dras av sig själv'], ['efaktura', 'E-faktura som jag godkänner'], ['card', 'Dras på mitt kort'], ['swish', 'Swish']]} />}
+      {!theirs && (income || method === 'autogiro' || method === 'card' || method === 'efaktura') && <Toggle label={income ? 'Markera som mottagen automatiskt' : 'Markera som betald automatiskt'} hint={income ? 'Bockas av på bankdagen den kommer.' : 'Bockas av på bankdagen pengarna dras.'} value={autoMark} onChange={track(setAutoMark)} />}
       <SelectField label="Kategori" value={category} onChange={track((v: string) => { pickedCategory.current = true; setCategory(v); })} options={[...(category ? [] : [['', 'Välj kategori']] as [string, string][]), ...cats.map((c) => [c.id, c.name] as [string, string])]} />
       <button type="button" className="disclosure" aria-expanded={more} onClick={() => setMore(!more)}><Icon name={more ? 'down' : 'right'} size={18} />{income ? 'Fler val' : 'OCR, delning och fler val'}</button>
       {more && (
@@ -114,6 +116,7 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
             <TextField label="OCR eller referens" value={ocr} onChange={track(setOcr)} inputMode="text" hint={ocrState === 'ok' ? 'Kontrollsiffran stämmer.' : ocrState === 'suspicious' ? 'Kontrollsiffran stämmer inte. Jämför med fakturan, men en del företag har egna nummer.' : 'Byts OCR varje gång kan du lämna det tomt.'} />
             <Toggle label="Delas med någon" value={shared} onChange={track(setShared)} />
             {shared && <div className="pair"><TextField label="Med vem?" value={shareWith} onChange={track(setShareWith)} placeholder="Namn" /><TextField label="Din del i procent" value={share} onChange={track(setShare)} inputMode="numeric" error={errors.share} hint={amount.value ? `${formatKr(Math.round(amount.value * Number(share || 0) / 100))} av ${formatKr(amount.value)}` : undefined} /></div>}
+            {shared && <SelectField label="Vem betalar räkningen?" value={payer} onChange={track((v: string) => setPayer(v as 'me' | 'other'))} options={[['me', 'Jag'], ['other', shareWith.trim() || 'Den andra']]} hint={payer === 'other' ? `Appen visar bara din del, som du ska betala till ${shareWith.trim() || 'den andra'}.` : `Appen håller reda på vad ${shareWith.trim() || 'den andra'} ska betala tillbaka.`} />}
             <Toggle label="Abonnemang" hint="Visas under Abonnemang med kostnad per år." value={subscription} onChange={track(setSubscription)} />
             {subscription && <div className="pair"><DateField label="Bindningstid till" value={binding} onChange={track(setBinding)} /><TextField label="Uppsägning, månader" value={notice} onChange={track(setNotice)} inputMode="numeric" /></div>}
           </>}

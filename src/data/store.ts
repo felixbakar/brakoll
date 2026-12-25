@@ -99,12 +99,20 @@ export function commit(changes: Change[], label?: string, opts: { undoable?: boo
     void put(before.map((b) => ({ ...b, value: b.value ? { ...b.value, updatedAt: stamp() } : null }))).then(announce, failed);
   };
   if (label) toast(label, opts.undoable === false ? {} : { undo });
-  return put(after).then(() => { announce(); return true; }, (e) => {
+  return put(after).then(() => { announce(); askToKeep(); return true; }, (e) => {
     const data = applyTo(state.data, before);
     set({ data, recs: index(data.recs) });
     failed(e);
     return false;
   });
+}
+
+let asked = false;
+/** Asks the browser not to clear the data when space runs low. Most answer without a dialog. */
+function askToKeep() {
+  if (asked || state.demo) return;
+  asked = true;
+  void navigator.storage?.persisted?.().then((ok) => (ok ? undefined : navigator.storage.persist())).catch(() => undefined);
 }
 
 function failed(e: unknown) {
@@ -133,7 +141,7 @@ export async function boot(): Promise<void> {
     const { data, dropped } = await db.loadAll();
     if (dropped) console.warn(`${dropped} unreadable records were left untouched in the database`);
     set({ phase: 'ready', data, recs: index(data.recs), demo, today: localToday() });
-    if (!demo) void dailySnapshot();
+    if (!demo) void dailySnapshot().then(emptyTrash).catch((e) => console.warn('trash failed', e));
   } catch (e) {
     console.error('boot failed', e);
     set({ phase: 'failed', error: String((e as Error)?.message ?? e) });
@@ -181,6 +189,22 @@ async function dailySnapshot() {
     const id = localToday();
     if (!(await db.getOne('snapshots', id))) await takeSnapshot('Varje dag', id);
   } catch (e) { console.warn('snapshot failed', e); }
+}
+
+const TRASH_DAYS = 90;
+/** Empties the trash for real, a month after it stopped being shown. */
+async function emptyTrash() {
+  const old = (x: Entity) => !!x.deletedAt && x.deletedAt < Date.now() - TRASH_DAYS * 864e5;
+  const d = state.data, bills = new Set(d.bills.filter(old).map((b) => b.id));
+  const gone: { table: Table; id: string }[] = [
+    ...[...bills].map((id) => ({ table: 'bills' as const, id })), ...d.recs.filter((r) => bills.has(r.billId)).map((r) => ({ table: 'recs' as const, id: r.id })),
+    ...(['txns', 'goals', 'loans'] as const).flatMap((table) => (d[table] as Entity[]).filter(old).map((x) => ({ table, id: x.id }))),
+  ];
+  if (!gone.length) return;
+  const files = d.recs.filter((r) => bills.has(r.billId)).flatMap((r) => r.files ?? []);
+  await enqueue(() => db.write([...gone.map((g) => ({ store: g.table, remove: g.id })), ...files.map((id) => ({ store: 'files' as const, remove: id }))]));
+  const data = applyTo(state.data, gone.map((g) => ({ ...g, value: null })));
+  set({ data, recs: index(data.recs) });
 }
 
 export function refreshToday(): boolean {

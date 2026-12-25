@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { currentTerm, isAutomatic, nextOpen, occurrences, yearlyCost, type Occ } from '../core/bills.ts';
+import { cashPart, currentTerm, isAutomatic, nextOpen, occurrences, yearlyCost, type Occ } from '../core/bills.ts';
 import { holidayName } from '../core/bankdays.ts';
 import { categoryOf } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, monthName, weekday, WEEKDAYS_SHORT, type ISO, type MonthKey } from '../core/dates.ts';
@@ -104,7 +104,7 @@ export function BillLine({ b }: { b: Bill }) {
     <li><button type="button" className="txn" onClick={() => go('rakning/' + b.id)}>
       <CategoryIcon id={b.category} />
       <span className="occ-text"><b>{b.name}</b><small>{b.paused ? 'Pausad' : ended || !next ? 'Avslutad' : `${describeRule(t.unit, t.every)}, nästa ${formatDate(next.due, today)}`}</small></span>
-      <b className="num">{next ? occKr(next) : formatKr(t.amount)}</b>
+      <b className="num">{next ? occKr(next) : formatKr(cashPart(b, t.amount))}</b>
     </button></li>
   );
 }
@@ -139,9 +139,9 @@ export function BillPage({ id }: { id: string }) {
   const times = timesPerYear(t.unit, t.every);
   const facts: [string, string][] = [
     ['Upprepas', describeRule(t.unit, t.every)],
-    ...(income ? [] : [['Betalas', METHOD_NAMES[b.method] + (b.autoMark && isAutomatic(b) ? ', bockas av automatiskt' : '')] as [string, string]]),
+    ...(income || b.payer === 'other' ? [] : [['Betalas', METHOD_NAMES[b.method] + (b.autoMark && isAutomatic(b) ? ', bockas av automatiskt' : '')] as [string, string]]),
     ['Kategori', categoryOf(b.category, data.settings.categories).name],
-    ...(b.share < 100 ? [['Delas', `Du betalar ${b.share} %${b.shareWith ? `, ${b.shareWith} resten` : ''}`] as [string, string]] : []),
+    ...(b.share < 100 ? [['Delas', b.payer === 'other' ? `${b.shareWith || 'Den andra'} betalar, din del är ${b.share} %` : `Du betalar, din del är ${b.share} %`] as [string, string]] : []),
     ...(b.bindingUntil ? [['Bindningstid', `Till ${formatDate(b.bindingUntil, today)}${b.noticeMonths ? `, uppsägning ${b.noticeMonths} mån` : ''}`] as [string, string]] : []),
     ...(b.giro ? [['Giro', b.giro] as [string, string]] : []), ...(b.ocr ? [['OCR', b.ocr] as [string, string]] : []),
     ...(b.end ? [['Slutar', formatDate(b.end, today)] as [string, string]] : []), ...(b.note ? [['Anteckning', b.note] as [string, string]] : []),
@@ -150,7 +150,7 @@ export function BillPage({ id }: { id: string }) {
   return (
     <Page title={b.name} backTo="rakningar" action={<IconButton icon="edit" label="Ändra" onClick={() => openSheet(<BillForm bill={b} />)} />}>
       <div className="tiles">
-        <div className="tile"><small>{b.variable ? 'Senast' : 'Pris'}</small><b className="num">{formatKr(b.variable && last ? last.amount : t.amount)}</b></div>
+        <div className="tile"><small>{b.variable ? 'Senast' : b.payer === 'other' ? 'Din del' : 'Pris'}</small><b className="num">{formatKr(b.variable && last ? last.amount : cashPart(b, t.amount))}</b></div>
         {times > 0 && <div className="tile"><small>{b.variable && paidYear.length ? 'Senaste 12 mån' : 'Per år'}</small><b className="num">{formatKrRounded(b.variable && paidYear.length ? sumOf(paidYear) : yearlyCost(b, today))}</b></div>}
       </div>
       {b.paused && <p className="note"><Icon name="pause" size={18} />Pausad. Räkningen syns inte i månaderna förrän du startar den igen.</p>}

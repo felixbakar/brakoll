@@ -38,7 +38,7 @@ export function readBill(v: unknown): Bill | null {
   return {
     ...(r as object), ...base(r), kind, name: str(r.name).trim() || 'Namnlös', category: str(r.category, kind === 'income' ? 'lon' : 'ovrigt'),
     method: METHODS.includes(r.method as Method) ? (r.method as Method) : 'manual', terms, end: iso(r.end), paused: bool(r.paused),
-    giro: str(r.giro), ocr: str(r.ocr), autoMark: bool(r.autoMark), variable: bool(r.variable), share: int(r.share, 100, 0, 100), shareWith: str(r.shareWith),
+    giro: str(r.giro), ocr: str(r.ocr), autoMark: bool(r.autoMark), variable: bool(r.variable), share: int(r.share, 100, 0, 100), shareWith: str(r.shareWith), payer: r.payer === 'other' && int(r.share, 100, 0, 100) < 100 ? 'other' : 'me',
     subscription: bool(r.subscription), bindingUntil: iso(r.bindingUntil), noticeMonths: typeof r.noticeMonths === 'number' ? int(r.noticeMonths, 0, 0, 60) : null, note: str(r.note),
   };
 }
@@ -48,7 +48,7 @@ export function readRec(v: unknown): Rec | null {
   if (!r || !idOk(r.id) || !idOk(r.billId) || !isISO(r.nominal) || r.id !== `${r.billId}|${r.nominal}`) return null;
   return {
     ...(r as object), ...base(r), billId: r.billId, nominal: r.nominal, status: r.status === 'paid' || r.status === 'skipped' ? r.status : null,
-    paidOn: iso(r.paidOn), amount: typeof r.amount === 'number' ? int(r.amount, 0, 0) : null, due: iso(r.due), note: str(r.note), auto: bool(r.auto), approx: bool(r.approx), settledOn: iso(r.settledOn),
+    paidOn: iso(r.paidOn), amount: typeof r.amount === 'number' ? int(r.amount, 0, 0) : null, due: iso(r.due), note: str(r.note), auto: bool(r.auto), approx: bool(r.approx), held: bool(r.held), settledOn: iso(r.settledOn),
     files: Array.isArray(r.files) ? r.files.filter(idOk) : [], txHash: typeof r.txHash === 'string' ? r.txHash : null,
   };
 }
@@ -86,7 +86,7 @@ export function readSettings(v: unknown): Settings {
   return {
     ...(r as object), ...base({ ...r, id: 'settings' }), id: 'settings',
     theme: r.theme === 'light' || r.theme === 'dark' ? r.theme : 'auto', periodDay: int(r.periodDay, 1, 1, 28), soonDays: int(r.soonDays, 5, 0, 30),
-    balance: bal && isISO(bal.date) && typeof bal.amount === 'number' ? { amount: int(bal.amount, 0), date: bal.date } : null,
+    balance: bal && isISO(bal.date) && typeof bal.amount === 'number' ? { amount: int(bal.amount, 0), date: bal.date, at: int(bal.at, 0, 0, 1e14) } : null,
     dailySpend: int(r.dailySpend, 0, 0), floor: int(r.floor, 0, 0),
     categories: (Array.isArray(r.categories) ? r.categories : []).map(obj).filter((c): c is Raw => !!c && idOk(c.id)).map((c) => ({ id: c.id as string, name: str(c.name, 'Kategori'), icon: str(c.icon, 'dots') })),
     rules: (Array.isArray(r.rules) ? r.rules : []).map(obj).filter((c): c is Raw => !!c && idOk(c.match)).map((c) => ({ match: c.match as string, category: str(c.category, 'ovrigt') })).slice(-500),

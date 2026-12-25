@@ -7,6 +7,7 @@ import { readGiro } from '../core/ocr.ts';
 import { describeRule } from '../core/recurrence.ts';
 import { occurrences } from '../core/bills.ts';
 import { addPhoto, editOcc, pay, skip, unpay } from '../data/actions.ts';
+import type { Bill } from '../core/types.ts';
 import { getState, useApp } from '../data/store.ts';
 import { getOne, type StoredFile } from '../data/db.ts';
 import { closeAllSheets, closeSheet, go, openSheet } from './shell.ts';
@@ -14,6 +15,8 @@ import { AmountField, Button, CategoryIcon, copyText, cx, DateField, pickFile, S
 import { Icon } from './icons.tsx';
 
 export const METHOD_NAMES = { manual: 'Betalar själv', efaktura: 'E-faktura', autogiro: 'Autogiro', card: 'Dras på kort', swish: 'Swish' } as const;
+
+export const otherName = (b: Bill) => b.shareWith || 'den andra';
 
 /** Guessed amounts always say so. */
 export const occKr = (o: Occ) => (o.estimated ? 'ca ' : '') + formatKr(o.amount);
@@ -67,7 +70,7 @@ export function OccRow({ o, byDate }: { o: Occ; byDate?: boolean }) {
         <span className="occ-text"><b>{byDate ? cap(formatDate(o.due, today)) : o.bill.name}</b><small>{whenText(o, today)}</small></span>
         <span className="occ-sum">
           <b className="num">{income ? '+' : ''}{occKr(o)}</b>
-          {o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
+          {o.bill.payer === 'other' ? <small>till {otherName(o.bill)}</small> : o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
         </span>
       </button>
     </li>
@@ -86,7 +89,7 @@ export function PaySheet({ occ }: { occ: Occ }) {
   const ok = a.value !== null && a.value >= 0 && isISO(on);
   const income = occ.bill.kind === 'income';
   return (
-    <Sheet title={income ? 'Hur mycket kom in?' : 'Vad blev beloppet?'} className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); void pay(occ, { amount: a.value!, on }); }}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
+    <Sheet title={income ? 'Hur mycket kom in?' : occ.bill.payer === 'other' ? 'Vad blev din del?' : 'Vad blev beloppet?'} className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); void pay(occ, { amount: a.value!, on }); }}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
       <AmountField label={occ.bill.name} value={a.text} onChange={a.setText} big error={a.text && a.value === null ? 'Skriv ett belopp, till exempel 749,50' : null} hint={occ.estimated ? <Guess o={occ} onUse={a.setText} /> : undefined} />
       <DateField label={income ? 'Kom den' : 'Betald den'} value={on} onChange={setOn} />
     </Sheet>
@@ -107,7 +110,7 @@ function EditOccSheet({ occ }: { occ: Occ }) {
   return (
     <Sheet title="Ändra bara den här" dirty={() => a.value !== occ.amount || due !== occ.due || note !== (occ.rec?.note ?? '')} footer={<Button kind="main" full disabled={!ok} onClick={save}>Spara</Button>}>
       <p className="sheet-text">Gäller bara {formatDate(occ.due, getState().today)}. Kommande räkningar påverkas inte.</p>
-      <AmountField label="Belopp" value={a.text} onChange={a.setText} />
+      <AmountField label={occ.bill.payer === 'other' ? 'Din del' : 'Belopp'} value={a.text} onChange={a.setText} />
       <DateField label="Förfallodag" value={due} onChange={setDue} />
       {paid && <DateField label="Betald den" value={paidOn} onChange={setPaidOn} />}
       <TextField label="Anteckning" value={note} onChange={setNote} maxLength={300} />
@@ -123,19 +126,20 @@ function SlipCell({ label, value, copy, raw, wide }: { label: string; value: Rea
 }
 
 function SlipFields({ o: given, amount, children }: { o: Occ; amount?: Ore; children?: ReactNode }) {
-  const o = amount === undefined ? given : { ...given, amount, estimated: false, mine: shareOf(amount, given.bill.share) };
+  const o = amount === undefined ? given : { ...given, amount, estimated: false, mine: given.bill.payer === 'other' ? amount : shareOf(amount, given.bill.share) };
   const { today } = useApp();
   const b = o.bill, paid = o.status === 'paid', income = b.kind === 'income';
   const giro = b.giro ? readGiro(b.giro) : null;
-  const term = currentTerm(b, o.nominal);
+  const term = currentTerm(b, o.nominal), other = b.payer === 'other';
   return (
     <div className="slip slip-form">
-      <SlipCell label={o.estimated ? 'Belopp, ungefär' : 'Belopp'} value={occKr(o)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income && !o.estimated} wide />
+      <SlipCell label={`${other ? 'Din del' : 'Belopp'}${o.estimated ? ', ungefär' : ''}`} value={occKr(o)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income && !o.estimated} wide />
       <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
-      <SlipCell label={income ? 'Sort' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : METHOD_NAMES[b.method]} />
-      {b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy wide />}
-      {b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy wide />}
-      {b.share < 100 && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} wide />}
+      <SlipCell label={income ? 'Sort' : other ? 'Betalas till' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : other ? otherName(b) : METHOD_NAMES[b.method]} />
+      {!other && b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy wide />}
+      {!other && b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy wide />}
+      {b.share < 100 && !other && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} wide />}
+      {other && <SlipCell label="Hela räkningen" value={o.estimated ? `Din del är ${b.share} %` : b.share > 0 ? `${formatKr(Math.round(o.amount * 100 / b.share))}, din del är ${b.share} %` : formatKr(term.amount)} wide />}
       {children}
     </div>
   );
@@ -249,9 +253,9 @@ function RoundStep({ id, due, at, count, onNext }: { id: string; due: ISO; at: n
     <Sheet title={o.bill.name} className="sheet-slip" footer={<><Button onClick={() => onNext(null)}>Hoppa till nästa</Button><Button kind="paid" icon="check" disabled={amount === null || amount < 0} onClick={() => { void pay(o, { amount: amount! }); onNext(amount); }}>Betald</Button></>}>
       <p className="round-count" aria-live="polite">Räkning {at + 1} av {count}</p>
       <div className="round-bar" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i < at ? 'on' : i === at ? 'now' : ''} />)}</div>
-      {ask && <AmountField label="Vad står det på fakturan?" value={a.text} onChange={a.setText} hint={o.estimated ? <Guess o={o} onUse={a.setText} /> : undefined} />}
+      {ask && <AmountField label={o.bill.payer === 'other' ? 'Vad blev din del?' : 'Vad står det på fakturan?'} value={a.text} onChange={a.setText} hint={o.estimated ? <Guess o={o} onUse={a.setText} /> : undefined} />}
       <SlipFields o={o} amount={amount ?? undefined} />
-      {!o.bill.giro && !o.bill.ocr && o.bill.method === 'manual' && <p className="aside-line">Lägg in bankgiro och OCR på räkningen, så kan du kopiera dem härifrån nästa gång.</p>}
+      {!o.bill.giro && !o.bill.ocr && o.bill.method === 'manual' && o.bill.payer === 'me' && <p className="aside-line">Lägg in bankgiro och OCR på räkningen, så kan du kopiera dem härifrån nästa gång.</p>}
       {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
     </Sheet>
   );

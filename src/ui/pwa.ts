@@ -5,6 +5,16 @@ const listeners = new Set<() => void>();
 const setWaiting = (w: ServiceWorker | null) => { waiting = w; listeners.forEach((f) => f()); };
 export const useUpdate = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f); }; }, () => waiting);
 
+export const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+
+/** Android and desktop browsers hand over an install button; Safari never does. */
+interface InstallEvent extends Event { prompt(): Promise<void> }
+let offer: InstallEvent | null = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e as InstallEvent; listeners.forEach((f) => f()); });
+window.addEventListener('appinstalled', () => { offer = null; listeners.forEach((f) => f()); });
+export const useInstallPrompt = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f); }; }, () => offer);
+export async function promptInstall() { const o = offer; offer = null; listeners.forEach((f) => f()); await o?.prompt(); }
+
 let reg: ServiceWorkerRegistration | null = null;
 
 export async function startPwa() {

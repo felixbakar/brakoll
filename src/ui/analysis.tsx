@@ -36,7 +36,7 @@ function BalanceSheet() {
   const logged = data.txns.filter((t) => !t.deletedAt && t.kind === 'expense' && t.date > addDays(today, -60)).reduce((s, t) => s + t.amount, 0);
   const avg = Math.round(logged / 60 / 1000) * 1000;
   return (
-    <Sheet title="Vad har du på kontot?" footer={<Button kind="main" full disabled={a.value === null} onClick={() => { closeSheet(); void updateSettings({ balance: { amount: a.value!, date: today }, dailySpend: Math.max(0, d.value ?? 0), floor: Math.max(0, f.value ?? 0) }, 'Prognosen är uppdaterad'); }}>Spara</Button>}>
+    <Sheet title="Vad har du på kontot?" footer={<Button kind="main" full disabled={a.value === null} onClick={() => { closeSheet(); void updateSettings({ balance: { amount: a.value!, date: today, at: Date.now() }, dailySpend: Math.max(0, d.value ?? 0), floor: Math.max(0, f.value ?? 0) }, 'Prognosen är uppdaterad'); }}>Spara</Button>}>
       <AmountField label="Saldo just nu" value={a.text} onChange={a.setText} big allowNegative hint="Titta i bankappen. Räkningar du bockar av och köp du lägger in räknas av efter det här." />
       <AmountField label="Vardagsköp per dag" value={d.text} onChange={d.setText} hint={avg > 0 ? <>Mat, kläder och annat. De senaste 60 dagarna har du lagt in {formatKrRounded(avg)} per dag. <button type="button" className="textlink" onClick={() => d.setText(String(avg / 100))}>Använd det</button></> : 'Mat, kläder och annat som inte är räkningar. Lämna tomt om du inte vet.'} />
       <AmountField label="Varna när kontot går under" value={f.text} onChange={f.setText} hint="Lämna tomt om du bara vill ha varning vid minus." />

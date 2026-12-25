@@ -140,7 +140,7 @@ export const tests = [
   ['the payment round takes the bills one by one', async ({ page, url }) => {
     await demo(page, url);
     await page.getByRole('button', { name: /i tur och ordning/ }).click();
-    await has(sheet(page), 'Räkning 1 av 4'); await has(sheet(page), 'Tandläkare');
+    await has(sheet(page), 'Räkning 1 av 5'); await has(sheet(page), 'Tandläkare');
     await sheet(page).getByRole('button', { name: 'Betald' }).click();
     await has(sheet(page), 'Elhandel');
     await sheet(page).getByLabel('Vad står det på fakturan?').fill('700');
@@ -150,10 +150,12 @@ export const tests = [
     await sheet(page).getByRole('button', { name: 'Hoppa till nästa' }).click();
     await has(sheet(page), 'Bredband');
     await sheet(page).getByRole('button', { name: 'Betald' }).click();
-    await has(sheet(page), 'Du betalade 3 räkningar på 2 249 kr');
+    await has(sheet(page), 'Betalas till Sam');
+    await sheet(page).getByRole('button', { name: 'Betald' }).click();
+    await has(sheet(page), 'Du betalade 4 räkningar på 2 549 kr');
     await sheet(page).getByRole('button', { name: 'Stäng' }).last().click();
     await has(page.locator('main'), 'Hyra');
-    await has(page.locator('.hero'), '7 av 9 betalda');
+    await has(page.locator('.hero'), '8 av 10 betalda');
   }],
 
   ['the form explains what is missing and never loses text by accident', async ({ page, url }) => {
@@ -186,6 +188,9 @@ export const tests = [
     await has(page.locator('.hero'), 'Allt är betalt');
     await go(page, 'rakningar');
     await has(row(page, 'Elnät'), 'Drogs mån 28 dec');
+    // "No, it was not": that answer has to survive a restart.
+    await row(page, 'Elnät').locator('.punch').click(); await saved(page);
+    await page.reload(); await has(page.locator('.monthsum'), 'Kvar 285 kr');
   }],
 
   ['a varying direct debit asks for the real amount afterwards', async ({ page, url }) => {
@@ -321,6 +326,17 @@ export const tests = [
     await has(page.locator('main'), 'Historik');
   }],
 
+  ['the trash is emptied after ninety days, and only then', async ({ page, url }) => {
+    await page.goto(url);
+    await addBill(page, { name: 'Gammal', amount: '100', due: '2026-12-31' }); await addBill(page, { name: 'Kvar', amount: '200', due: '2026-12-31' });
+    await go(page, 'rakningar'); await row(page, 'Gammal').locator('.occ-main').click(); await sheet(page).getByText('Priser och historik').click();
+    await page.locator('.actions').getByText('Ta bort').click(); await sheet(page).getByRole('button', { name: 'Ta bort' }).click(); await saved(page);
+    const count = () => page.evaluate(() => new Promise((r) => { const q = indexedDB.open('brakoll'); q.onsuccess = () => { const g = q.result.transaction('bills').objectStore('bills').count(); g.onsuccess = () => { q.result.close(); r(g.result); }; }; }));
+    await page.clock.setFixedTime(new Date('2027-03-20T12:00:00+01:00')); await page.reload(); await page.waitForSelector('.page'); await page.waitForTimeout(300); assert.equal(await count(), 2);
+    await page.clock.setFixedTime(new Date('2027-03-28T12:00:00+02:00')); await page.reload(); await page.waitForSelector('.page'); await page.waitForTimeout(300); assert.equal(await count(), 1);
+    await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click(); await has(page.locator('main'), 'Kvar');
+  }],
+
   ['the example never mixes with real bills', async ({ page, url }) => {
     await page.goto(url);
     await addBill(page, { name: 'Min riktiga', amount: '100', due: '2026-12-31' });
@@ -368,6 +384,36 @@ export const tests = [
     await has(page.locator('main'), 'Allt är uppgjort');
   }],
 
+  ['what two people owe each other is netted', async ({ page, url }) => {
+    await page.goto(url);
+    const shared = async (name, amount, payer) => {
+      await add(page, 'Räkning');
+      const s = sheet(page);
+      await s.getByLabel('Namn').fill(name); await s.getByLabel(/^(Belopp|Hela räkningen)$/).fill(amount); await s.getByLabel(/förfallodag/).fill('2026-12-28');
+      await s.getByText('OCR, delning och fler val').click(); await s.getByLabel('Delas med någon').check(); await s.getByLabel('Med vem?').fill('Sam');
+      if (payer) await s.getByLabel('Vem betalar räkningen?').selectOption('other');
+      await s.getByRole('button', { name: 'Lägg till räkning' }).click(); await page.waitForSelector('dialog', { state: 'detached' });
+    };
+    await shared('Hyra', '6000'); await shared('Elhandel', '1000', true);
+    await has(page.locator('.hero'), 'Kvar att betala 6 500 kr');
+    await go(page, 'rakningar'); await has(row(page, 'Elhandel'), '500 kr till Sam');
+    await row(page, 'Hyra').locator('.punch').click(); await saved(page);
+    await go(page, 'mer/delat');
+    await has(page.locator('main'), 'Sam ska betala dig 2 500 kr. Då är allt kvittat.');
+    await page.getByRole('button', { name: 'Allt uppgjort' }).click();
+    await has(page.locator('main'), 'Allt är uppgjort');
+    await go(page, 'hem'); await has(page.locator('.hero'), 'Allt är betalt');
+  }],
+
+  ['iPhone users are told to use the home screen', async ({ page, url }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }));
+    await page.goto(url);
+    await has(page.locator('.install'), 'Lägg till på hemskärmen');
+    await page.locator('.install').getByRole('button', { name: 'Senare' }).click();
+    await page.reload(); await page.waitForSelector('.welcome-title');
+    assert.equal(await page.locator('.install').count(), 0);
+  }],
+
   ['bills can be sent to another phone as a link', async ({ page, browser, context, url }) => {
     await demo(page, url);
     await page.evaluate(() => { navigator.share = undefined; window.copied = ''; navigator.clipboard.writeText = async (t) => { window.copied = t; }; });
@@ -380,9 +426,9 @@ export const tests = [
     const p = await other.newPage();
     await p.clock.setFixedTime(new Date('2026-12-25T09:30:00+01:00'));
     await p.goto(link);
-    await has(p.locator('main'), 'Hyra'); await has(p.locator('main'), 'din del 50 %');
-    await p.getByRole('button', { name: 'Lägg till räkningen' }).click();
-    await has(p.locator('main'), 'Hyra Betala senast mån 28 dec');
+    await has(p.locator('main'), 'Hyra'); await has(p.locator('main'), 'din del 3 225 kr');
+    await p.getByRole('button', { name: 'Lägg till 2 räkningar' }).click();
+    await has(p.locator('main'), 'Hyra Betala senast mån 28 dec 3 225 kr till den andra');
     // The same link pasted into the app, as from a home screen icon.
     await add(p, 'Klistra in'); await sheet(p).getByLabel('Text från fakturan').fill('Kolla här ' + link);
     await sheet(p).getByRole('button', { name: 'Fortsätt' }).click();

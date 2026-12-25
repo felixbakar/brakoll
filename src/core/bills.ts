@@ -27,12 +27,15 @@ export type RecMap = Map<string, Rec>;
 export const occId = (billId: string, nominal: ISO) => `${billId}|${nominal}`;
 
 /** The money moves without the user doing anything. An e-invoice still has to be approved. */
-export const isAutomatic = (b: Pick<Bill, 'kind' | 'method'>) => b.kind === 'income' || b.method === 'autogiro' || b.method === 'card';
+export const isAutomatic = (b: Pick<Bill, 'kind' | 'method'> & { payer?: Bill['payer'] }) => b.payer !== 'other' && (b.kind === 'income' || b.method === 'autogiro' || b.method === 'card');
+
+/** What leaves my account for a bill of this size: all of it, or only my part when someone else pays the invoice. */
+export const cashPart = (b: Bill, whole: Ore): Ore => (b.payer === 'other' ? shareOf(whole, b.share) : whole);
 
 /** Bills are drawn on the next bank day, salaries arrive on the one before. */
 export function payByDate(bill: Bill, due: ISO): ISO {
   if (bill.kind === 'income') return bankDayOnOrBefore(due);
-  if (bill.method === 'card' || bill.method === 'swish') return due;
+  if (bill.payer === 'other' || bill.method === 'card' || bill.method === 'swish') return due;
   return bill.method === 'autogiro' ? bankDayOnOrAfter(due) : bankDayOnOrBefore(due);
 }
 
@@ -83,14 +86,14 @@ function build(bill: Bill, nominal: ISO, termAmount: Ore, rec: Rec | null, today
   const due = rec?.due || nominal;
   const payBy = payByDate(bill, due);
   const guess = rec?.amount == null && rec?.status !== 'paid' ? estimate(bill, recs, nominal) : null;
-  const amount = rec?.amount ?? guess ?? termAmount;
+  const amount = rec?.amount ?? guess ?? cashPart(bill, termAmount);
   let status: Status;
   if (rec?.status === 'paid') status = 'paid';
   else if (rec?.status === 'skipped') status = 'skipped';
   else if (today > (isAutomatic(bill) ? (payBy > due ? payBy : due) : due)) status = 'overdue';
   else if (diffDays(today, payBy) <= soonDays) status = 'soon';
   else status = 'upcoming';
-  return { id: occId(bill.id, nominal), bill, nominal, due, payBy, amount, mine: shareOf(amount, bill.share), estimated: guess !== null || !!rec?.approx, status, rec };
+  return { id: occId(bill.id, nominal), bill, nominal, due, payBy, amount, mine: bill.payer === 'other' ? amount : shareOf(amount, bill.share), estimated: guess !== null || !!rec?.approx, status, rec };
 }
 
 const grouped = new WeakMap<RecMap, Map<string, Rec[]>>();
@@ -130,7 +133,7 @@ export function occurrences(bills: Bill[], recs: RecMap, from: ISO, to: ISO, tod
     for (const rec of mine.values()) {
       const due = rec.due || rec.nominal;
       if (!used.has(rec.nominal) && rec.status && due >= from && due <= to) {
-        out.push(build(bill, rec.nominal, rec.amount ?? currentTerm(bill, rec.nominal).amount, rec, today, soonDays, recs));
+        out.push(build(bill, rec.nominal, currentTerm(bill, rec.nominal).amount, rec, today, soonDays, recs));
       }
     }
   }
@@ -150,12 +153,12 @@ export function overdue(bills: Bill[], recs: RecMap, today: ISO): Occ[] {
 
 /** Due dates that should be marked as paid by themselves by now. */
 export function toAutoSettle(bills: Bill[], recs: RecMap, today: ISO): Occ[] {
-  const live = bills.filter((b) => b.autoMark && !b.deletedAt && !b.paused);
+  const live = bills.filter((b) => b.autoMark && b.payer !== 'other' && !b.deletedAt && !b.paused);
   if (!live.length) return [];
   let first = today;
   for (const b of live) if (b.terms[0].start < first) first = b.terms[0].start;
   return occurrences(live, recs, first, addDays(today, 10), today)
-    .filter((o) => o.status !== 'paid' && o.status !== 'skipped' && o.payBy <= today);
+    .filter((o) => o.status !== 'paid' && o.status !== 'skipped' && !o.rec?.held && o.payBy <= today);
 }
 
 export function lastHandled(bill: Bill, recs: RecMap): ISO | null {
@@ -192,5 +195,5 @@ export function sameTerm(a: Term, b: Term): boolean {
 export function yearlyCost(bill: Bill, at: ISO): Ore {
   if (bill.paused || (bill.end && bill.end < at)) return 0;
   const t = currentTerm(bill, at);
-  return Math.round(t.amount * timesPerYear(t.unit, t.every));
+  return Math.round(cashPart(bill, t.amount) * timesPerYear(t.unit, t.every));
 }

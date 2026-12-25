@@ -1,6 +1,6 @@
 import { bankDayOnOrAfter } from './bankdays.ts';
 import { addDays, addMonthKey, diffDays, type ISO, type MonthKey } from './dates.ts';
-import { currentTerm, occurrences, overdue, recsOf, yearlyCost, type Occ, type RecMap } from './bills.ts';
+import { cashPart, currentTerm, occurrences, overdue, recsOf, yearlyCost, type Occ, type RecMap } from './bills.ts';
 import { categoryOf } from './categories.ts';
 import { shareOf, type Ore } from './money.ts';
 import { periodOf, periodRange } from './period.ts';
@@ -54,14 +54,16 @@ export function balanceToday(d: Data, recs: RecMap, today: ISO): Ore | null {
   const b = d.settings.balance;
   if (!b) return null;
   let v = b.amount;
+  // Same day: only what was entered after the balance. Bank rows were already in it.
+  const after = (date: ISO, when: number, fromBank: boolean) => date <= today && (date > b.date || (date === b.date && !!b.at && !fromBank && when > b.at));
   const billById = new Map(d.bills.map((x) => [x.id, x]));
   for (const r of recs.values()) {
     const bill = billById.get(r.billId);
     if (!bill || r.deletedAt || r.status !== 'paid' || !r.paidOn) continue;
-    if (r.paidOn > b.date && r.paidOn <= today) v += (bill.kind === 'income' ? 1 : -1) * (r.amount ?? currentTerm(bill, r.nominal).amount);
+    if (after(r.paidOn, r.updatedAt, !!r.txHash || !!r.auto)) v += (bill.kind === 'income' ? 1 : -1) * (r.amount ?? cashPart(bill, currentTerm(bill, r.nominal).amount));
     if (r.settledOn && r.settledOn > b.date && r.settledOn <= today) v += (r.amount ?? 0) - shareOf(r.amount ?? 0, bill.share);
   }
-  for (const t of d.txns) if (!t.deletedAt && t.date > b.date && t.date <= today) v += t.kind === 'income' ? t.amount : -t.amount;
+  for (const t of d.txns) if (!t.deletedAt && after(t.date, t.createdAt, !!t.hash)) v += t.kind === 'income' ? t.amount : -t.amount;
   return v;
 }
 
@@ -169,12 +171,20 @@ export function billAccount(d: Data, recs: RecMap, today: ISO): { monthly: Ore; 
 
 /** Bills others owe me for: paid, shared and not yet settled. */
 export function owedToMe(d: Data, recs: RecMap, today: ISO): { occ: Occ; amount: Ore }[] {
-  const shared = d.bills.filter((b) => b.kind === 'bill' && !b.deletedAt && b.share < 100);
+  const shared = d.bills.filter((b) => b.kind === 'bill' && !b.deletedAt && b.share < 100 && b.payer !== 'other');
   if (!shared.length) return [];
   const first = shared.reduce((a, b) => (b.terms[0].start < a ? b.terms[0].start : a), today);
   return occurrences(shared, recs, first, addDays(today, 60), today)
     .filter((o) => o.status === 'paid' && !o.rec?.settledOn && o.amount - o.mine > 0)
     .map((occ) => ({ occ, amount: occ.amount - occ.mine }));
+}
+
+/** My parts of bills someone else pays, due now or soon and not yet sent. */
+export function iOwe(d: Data, recs: RecMap, today: ISO): Occ[] {
+  const list = d.bills.filter((b) => b.kind === 'bill' && !b.deletedAt && !b.paused && b.payer === 'other');
+  if (!list.length) return [];
+  const first = list.reduce((a, b) => (b.terms[0].start < a ? b.terms[0].start : a), today);
+  return occurrences(list, recs, first, addDays(today, 31), today, d.settings.soonDays).filter((o) => o.status === 'overdue' || o.status === 'soon');
 }
 
 export interface YearReview {

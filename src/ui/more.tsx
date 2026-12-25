@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react';
 import { currentTerm, nextOpen, occurrences, yearlyCost } from '../core/bills.ts';
 import { allCategories, categoryOf, INCOME_IDS } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, isISO, monthName } from '../core/dates.ts';
-import { billAccount, goalSaved, owedToMe, summarize } from '../core/economy.ts';
+import { billAccount, goalSaved, iOwe, owedToMe, summarize } from '../core/economy.ts';
 import { toIcs } from '../core/ics.ts';
 import { balanceNow, describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
 import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
 import type { Bill, Entity, Goal, Loan } from '../core/types.ts';
-import { patchBill, remove, restore, setBudget, settle } from '../data/actions.ts';
+import { patchBill, pay, remove, restore, setBudget, settle, settleAll } from '../data/actions.ts';
 import { commit, fresh, newId, toast, updateSettings, useApp } from '../data/store.ts';
 import { BillLine } from './bills.tsx';
 import { DebtChart } from './charts.tsx';
@@ -202,21 +202,37 @@ export function LoansPage() {
 
 export function SharedPage() {
   const { data, recs, today } = useApp();
-  const owed = owedToMe(data, recs, today), total = owed.reduce((s, x) => s + x.amount, 0);
+  const owed = owedToMe(data, recs, today), debts = iOwe(data, recs, today);
+  const get = owed.reduce((s, x) => s + x.amount, 0), give = debts.reduce((s, o) => s + o.amount, 0);
   const shared = data.bills.filter((b) => !b.deletedAt && b.share < 100 && b.kind === 'bill');
-  const names = [...new Set(owed.map((x) => x.occ.bill.shareWith))];
+  const names = [...new Set([...owed.map((x) => x.occ.bill.shareWith), ...debts.map((o) => o.bill.shareWith)])];
   return (
     <Page title="Delade räkningar" backTo="mer">
-      {!shared.length ? <Empty icon="people" title="Inga delade räkningar" text="Delar du hyran eller elen med någon? Slå på Delas med någon när du ändrar räkningen, så håller appen reda på vad du ska få tillbaka." /> : <>
-        <div className="tiles"><div className="tile"><small>Att få tillbaka</small><b className="num">{formatKr(total)}</b></div></div>
-        {names.map((n) => { const l = owed.filter((x) => x.occ.bill.shareWith === n), sum = l.reduce((s, x) => s + x.amount, 0); return <Section key={n} title={n || 'Utan namn'} aside={formatKr(sum)}>
-          <ul className="occs">{l.map(({ occ, amount }) => <li key={occ.id}><button type="button" className="txn" onClick={() => void settle([occ])}><span className="punch punch-in" aria-hidden="true" /><span className="occ-text"><b>{occ.bill.name}</b><small>{formatDate(occ.due, today)}, tryck när du fått pengarna</small></span><b className="num">{formatKr(amount)}</b></button></li>)}</ul>
-          <div className="row"><Button icon="copy" onClick={() => void copyText(`Hej! Din del av räkningarna blir ${formatKr(sum)}:\n${l.map((x) => `${x.occ.bill.name} ${formatDate(x.occ.due, today)}: ${formatKr(x.amount)}`).join('\n')}`, 'Meddelandet är')}>Kopiera meddelande</Button><Button kind="paid" icon="check" onClick={() => void settle(l.map((x) => x.occ))}>Allt återbetalt</Button></div>
-        </Section>; })}
-        {!owed.length && <p className="note note-good"><Icon name="check" size={18} />Allt är uppgjort.</p>}
-        <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul><Button full icon="share" onClick={() => void sendBills(shared)}>Skicka dem till den andras app</Button><p className="aside-line">Du skickar en länk. Andelen vänds automatiskt, så den andra ser sin del.</p></Section>
+      {!shared.length ? <Empty icon="people" title="Inga delade räkningar" text="Delar du hyran eller elen med någon? Slå på Delas med någon när du ändrar räkningen, så håller appen reda på vem som ska betala vad." /> : <>
+        <div className="tiles"><div className="tile"><small>Att få tillbaka</small><b className="num">{formatKr(get)}</b></div>{give > 0 && <div className="tile"><small>Att betala</small><b className="num">{formatKr(give)}</b></div>}</div>
+        {names.map((n) => <Person key={n} name={n} owed={owed.filter((x) => x.occ.bill.shareWith === n)} debts={debts.filter((o) => o.bill.shareWith === n)} />)}
+        {!names.length && <p className="note note-good"><Icon name="check" size={18} />Allt är uppgjort.</p>}
+        <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul><Button full icon="share" onClick={() => void sendBills(shared)}>Skicka dem till den andras app</Button><p className="aside-line">Du skickar en länk. Allt vänds automatiskt, så den andra ser sin del och vem som betalar.</p></Section>
       </>}
     </Page>
+  );
+}
+
+function Person({ name, owed, debts }: { name: string; owed: ReturnType<typeof owedToMe>; debts: ReturnType<typeof iOwe> }) {
+  const { today } = useApp();
+  const get = owed.reduce((s, x) => s + x.amount, 0), give = debts.reduce((s, o) => s + o.amount, 0), net = get - give, who = name || 'Den andra';
+  const verdict = net === 0 ? 'Det går jämnt ut.' : net > 0 ? `${who} ska betala dig ${formatKr(net)}.` : `Du ska betala ${who} ${formatKr(-net)}.`;
+  const lines = [...owed.map((x) => `${x.occ.bill.name} ${formatDate(x.occ.due, today)}, din del: ${formatKr(x.amount)}`), ...debts.map((o) => `${o.bill.name} ${formatDate(o.due, today)}, min del: ${formatKr(-o.amount)}`)];
+  const message = `Hej! ${net >= 0 ? `Din del av räkningarna blir ${formatKr(net)}` : `Jag är skyldig dig ${formatKr(-net)} för räkningarna`}:\n${lines.join('\n')}`;
+  return (
+    <Section title={who} aside={debts.length > 0 ? undefined : formatKr(get)}>
+      {debts.length > 0 && <p className="lead"><b>{verdict}</b> {owed.length > 0 && 'Då är allt kvittat.'}</p>}
+      <ul className="occs">
+        {owed.map(({ occ, amount }) => <li key={occ.id}><button type="button" className="txn" onClick={() => void settle([occ])}><span className="punch punch-in" aria-hidden="true" /><span className="occ-text"><b>{occ.bill.name}</b><small>{formatDate(occ.due, today)}, tryck när du fått pengarna</small></span><b className="num plus">+{formatKr(amount)}</b></button></li>)}
+        {debts.map((o) => <li key={o.id}><button type="button" className="txn" onClick={() => void pay(o)}><span className="punch punch-in" aria-hidden="true" /><span className="occ-text"><b>{o.bill.name}</b><small>{formatDate(o.due, today)}, tryck när du har betalat</small></span><b className="num">{formatKr(-o.amount)}</b></button></li>)}
+      </ul>
+      <div className="row"><Button icon="copy" onClick={() => void copyText(message, 'Meddelandet är')}>Kopiera meddelande</Button><Button kind="paid" icon="check" onClick={() => void settleAll(owed.map((x) => x.occ), debts)}>{debts.length ? 'Allt uppgjort' : 'Allt återbetalt'}</Button></div>
+    </Section>
   );
 }
 

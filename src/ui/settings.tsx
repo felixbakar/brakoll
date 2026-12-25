@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { currentTerm, yearlyCost } from '../core/bills.ts';
+import { categoryOf } from '../core/categories.ts';
 import { periodRange, periodOf } from '../core/period.ts';
 import { formatDate } from '../core/dates.ts';
 import { formatKrRounded } from '../core/money.ts';
@@ -36,6 +37,7 @@ export function SettingsPage() {
       <Section title="Egna kategorier">
         <div className="links">{s.categories.map((c) => <LinkRow key={c.id} icon={c.icon} title={c.name} value={formatKrRounded(data.bills.filter((b) => b.category === c.id && !b.deletedAt).reduce((t, b) => t + yearlyCost(b, today), 0) / 12) + ' per mån'} onClick={() => openSheet(<CategoryForm cat={c} />)} />)}</div>
         <Button icon="plus" onClick={() => openSheet(<CategoryForm />)}>Ny kategori</Button>
+        {s.rules.length > 0 && <div className="links links-gap"><LinkRow icon="book" title="Det appen har lärt sig" text="Vilken kategori en butik hör till" value={s.rules.length} onClick={() => openSheet(<RulesSheet />)} /></div>}
       </Section>
       <Section title="Om appen">
         <p className="lead">Bra koll {__VERSION__}. Allt sparas i den här telefonen och appen kan inte skicka något vidare.</p>
@@ -64,6 +66,18 @@ function CategoryForm({ cat }: { cat?: CustomCategory }) {
       <TextField label="Namn" value={name} onChange={setName} maxLength={30} />
       <div className="iconpick" role="group" aria-label="Ikon">{CATEGORY_ICONS.map((i) => <button key={i} type="button" aria-label={i} aria-pressed={i === icon} className={cx(i === icon && 'on')} onClick={() => setIcon(i)}><Icon name={i} /></button>)}</div>
       {cat && <p className="sheet-text">Tar du bort kategorin visas dess räkningar under Övrigt.</p>}
+    </Sheet>
+  );
+}
+
+function RulesSheet() {
+  const { data } = useApp();
+  const { rules, categories } = data.settings;
+  return (
+    <Sheet title="Det appen har lärt sig">
+      <p className="sheet-text">När du ändrar kategori på ett köp från banken minns appen det till nästa gång. Tryck för att glömma.</p>
+      <ul className="occs">{rules.map((r) => <li key={r.match}><button type="button" className="txn" onClick={() => void updateSettings({ rules: rules.filter((x) => x !== r) }, `${r.match} är glömd`)}><Icon name="close" /><span className="occ-text"><b>{r.match}</b><small>{categoryOf(r.category, categories).name}</small></span></button></li>)}</ul>
+      {!rules.length && <p className="lead">Inget än.</p>}
     </Sheet>
   );
 }

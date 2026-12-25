@@ -9,6 +9,7 @@ import { enterDemo, useApp } from '../data/store.ts';
 import { ScanSheet } from './scan.tsx';
 import { ForecastChart } from './charts.tsx';
 import { ImportSheet } from './import.tsx';
+import { InstallTip } from './install.tsx';
 import { RestoreSheet, backupAge } from './backup.tsx';
 import { OccList, OccSheet, PayRound, sumOf, whenText } from './occ.tsx';
 import { Button, cx, IconButton, Page, Section } from './parts.tsx';
@@ -86,6 +87,8 @@ export function HomePage() {
         </section>
       </div>
 
+      <InstallTip />
+
       {late.length > 0 && <Section title={late.length === 1 ? 'Försenad räkning' : `${late.length} försenade räkningar`} aside={formatKr(sumOf(late))} tone="bad"><OccList list={late} /></Section>}
 
       {act.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(act))}><OccList list={act} />{act.length + late.length > 1 && <Button full icon="right" onClick={() => openSheet(<PayRound list={[...late, ...act]} />)}>Betala {act.length + late.length} räkningar i tur och ordning</Button>}</Section>}
@@ -129,6 +132,7 @@ function Welcome() {
           </div>
         </section>
       </div>
+      <InstallTip />
       <div className="welcome-more">
         {!demo && <button type="button" className="textlink" onClick={() => void enterDemo(demoData(today))}>Titta på ett exempel först</button>}
         <button type="button" className="textlink" onClick={() => openSheet(<RestoreSheet />)}>Läs in en backup</button>

@@ -14,6 +14,7 @@ export function demoData(today: ISO): Data {
   const bills = [
     { id: 'hyra', name: 'Hyra', category: 'boende', terms: month(back(7, 28), 6450), share: 50, shareWith: 'Sam', method: 'manual', giro: '5050-1055', ocr: '1234567897' },
     { id: 'el', name: 'Elhandel', category: 'el', terms: month(back(7, 27), 540), variable: true, method: 'efaktura' },
+    { id: 'stad', name: 'Städhjälp', category: 'hem', terms: month(addMonths(addDays(today, 3), -6), 600), share: 50, shareWith: 'Sam', payer: 'other', method: 'swish' },
     { id: 'elnat', name: 'Elnät', category: 'el', terms: month(back(7, 27), 285), method: 'autogiro', autoMark: true },
     { id: 'bredband', name: 'Bredband', category: 'internet', terms: [{ start: back(7, 28), until: back(2, 28), unit: 'month', every: 1, amount: kr(349) }, { start: back(1, 28), unit: 'month', every: 1, amount: kr(399) }], method: 'manual', subscription: true, bindingUntil: addDays(today, 40), noticeMonths: 1 },
     { id: 'mobil', name: 'Mobil', category: 'internet', terms: month(back(7, 5), 195), method: 'autogiro', autoMark: true, subscription: true },

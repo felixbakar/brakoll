@@ -158,6 +158,8 @@ test('bills travel in a link and the share is turned around', async () => {
   assert.ok(url.startsWith('https://x.se/brakoll/#/ta-emot/')); assert.ok(url.length < 600, String(url.length));
   assert.equal(findCode(`Hej! ${url} Kram`), code);
   const [got] = (await unpackBills(code))!;
+  assert.equal(got.payer, 'other');
+  assert.equal((await unpackBills(await packBills([{ bill: { ...b, payer: 'other' }, next: '2026-12-31' }])))![0].payer, 'me');
   assert.deepEqual([got.name, got.share, got.shareWith, got.giro, got.note, got.terms[0].start, got.terms[0].amount], ['Hyra åäö', 40, '', '5050-1055', '', '2026-12-31', 100_00]);
   assert.equal(await unpackBills(code.slice(0, -12)), null); assert.equal(await unpackBills('A'.repeat(40)), null); assert.equal(findCode('hyra 100 kr'), null);
 });

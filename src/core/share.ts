@@ -19,7 +19,7 @@ const fromUrl = (s: string) => { const b = s.replace(/-/g, '+').replace(/_/g, '/
 export async function packBills(list: { bill: Bill; next: ISO }[]): Promise<string> {
   const v = list.map(({ bill: b, next }) => {
     const t = b.terms[b.terms.length - 1];
-    return { n: b.name, k: b.kind === 'income' ? 1 : 0, c: b.category.startsWith('egen-') ? 'ovrigt' : b.category, m: b.method, a: t.amount, u: t.unit, e: t.every, s: next, l: t.eom ? 1 : 0, d: t.day ?? null, x: b.end ?? null, g: b.giro, o: b.ocr, r: b.autoMark ? 1 : 0, v: b.variable ? 1 : 0, p: b.share, z: b.subscription ? 1 : 0, w: b.bindingUntil ?? null, y: b.noticeMonths ?? null };
+    return { n: b.name, k: b.kind === 'income' ? 1 : 0, c: b.category.startsWith('egen-') ? 'ovrigt' : b.category, m: b.method, a: t.amount, u: t.unit, e: t.every, s: next, l: t.eom ? 1 : 0, d: t.day ?? null, x: b.end ?? null, g: b.giro, o: b.ocr, r: b.autoMark ? 1 : 0, v: b.variable ? 1 : 0, p: b.share, q: b.payer === 'other' ? 1 : 0, z: b.subscription ? 1 : 0, w: b.bindingUntil ?? null, y: b.noticeMonths ?? null };
   });
   return toUrl(toBase64(await pipe(new TextEncoder().encode(JSON.stringify({ v: 1, b: v })), new CompressionStream('deflate-raw'))));
 }
@@ -47,7 +47,7 @@ export async function unpackBills(code: string): Promise<Incoming[] | null> {
       const bill = term && isISO(term.start) && readBill({
         id: 'x', kind: r.k ? 'income' : 'bill', name: String(r.n ?? '').slice(0, 120), category: r.c, method: r.m, terms: [term], end: r.x, giro: String(r.g ?? '').slice(0, 60), ocr: String(r.o ?? '').slice(0, 60),
         // What is my part is the other person's rest.
-        autoMark: !!r.r, variable: !!r.v, share: share < 100 ? 100 - share : 100, subscription: !!r.z, bindingUntil: r.w, noticeMonths: r.y,
+        autoMark: !!r.r && !(share < 100 && !r.q), variable: !!r.v, share: share < 100 ? 100 - share : 100, payer: share < 100 && !r.q ? 'other' : 'me', subscription: !!r.z, bindingUntil: r.w, noticeMonths: r.y,
       });
       if (bill) { const { id: _id, createdAt: _c, updatedAt: _u, deletedAt: _d, ...rest } = bill; out.push(rest); }
     }
