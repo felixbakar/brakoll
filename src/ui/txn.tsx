@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
-import { allCategories, guessCategory, INCOME_IDS } from '../core/categories.ts';
+import { allCategories, categoryOf, guessCategory, INCOME_IDS } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, isISO, monthName, monthOf } from '../core/dates.ts';
+import { frequentBuys } from '../core/economy.ts';
 import { formatKr } from '../core/money.ts';
 import type { Txn } from '../core/types.ts';
-import { remove, saveTxn, storePhoto } from '../data/actions.ts';
+import { remove, sameShop, saveTxn, saveTxnForAll, storePhoto } from '../data/actions.ts';
 import { useApp } from '../data/store.ts';
 import { closeSheet, openSheet } from './shell.ts';
-import { AmountField, Button, CategoryIcon, DateField, Empty, Page, pickFile, Section, SelectField, Sheet, TextField, useAmount, cx } from './parts.tsx';
+import { AmountField, Button, CategoryIcon, DateField, Empty, Page, pickFile, Section, SelectField, Sheet, TextField, Toggle, useAmount, cx } from './parts.tsx';
 import { Icon } from './icons.tsx';
 import { Photos } from './photos.tsx';
 
@@ -26,12 +27,16 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
   const guess = useMemo(() => guessCategory(text, data.settings.rules)?.category, [text]);
   const usable = (id?: string) => (id && INCOME_IDS.has(id) === (k === 'income') ? id : undefined);
   const category = picked || usable(guess) || (k === 'income' ? 'annan-inkomst' : 'ovrigt');
+  const others = txn && picked && picked !== txn.category ? sameShop({ text, kind: k }, txn.id).filter((x) => x.category !== picked) : [];
+  const [all, setAll] = useState(true);
+  const often = useMemo(() => (txn || k === 'income' ? [] : frequentBuys(data, today)), []);
   const err = a.value === null || a.value <= 0 ? 'Skriv ett belopp, till exempel 120' : null;
   const save = () => {
     setTried(true);
     if (err || !isISO(date)) return;
     closeSheet();
-    void saveTxn({ date, amount: a.value!, kind: k, category, text: text.trim(), hash: txn?.hash ?? null, files, returnBy: isISO(returnBy) ? returnBy : null, warrantyUntil: isISO(warranty) ? warranty : null }, txn ?? null);
+    const v = { date, amount: a.value!, kind: k, category, text: text.trim(), hash: txn?.hash ?? null, files, returnBy: isISO(returnBy) ? returnBy : null, warrantyUntil: isISO(warranty) ? warranty : null };
+    void (txn && all && others.length ? saveTxnForAll(v, txn) : saveTxn(v, txn ?? null));
   };
   const touch = <T,>(f: (v: T) => void) => (v: T) => { touched.current = true; f(v); };
   return (
@@ -39,8 +44,10 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
       {txn && <Button kind="bad" icon="trash" onClick={() => { closeSheet(); void remove('txns', txn, txn.text || 'Posten'); }}>Ta bort</Button>}
       <Button kind="main" full={!txn} onClick={save}>{txn ? 'Spara' : k === 'income' ? 'Lägg till inkomst' : 'Lägg till utgift'}</Button></>}>
       <AmountField label="Belopp" value={a.text} onChange={touch(a.setText)} big error={tried || (a.text && a.value === null) ? err : null} />
+      {often.length > 0 && !text && <div className="chips chips-gap" role="group" aria-label="Köper ofta">{often.map((o) => <button key={o.text} type="button" className="chip" onClick={() => { touch(setText)(o.text); setPicked(o.category); }}><Icon name={categoryOf(o.category, data.settings.categories).icon} size={18} />{o.text}</button>)}</div>}
       <TextField label={k === 'income' ? 'Från' : 'Var eller vad?'} value={text} onChange={touch(setText)} placeholder={k === 'income' ? 'Sålde telefon' : 'Willys'} />
       <SelectField label="Kategori" value={category} onChange={touch(setPicked)} options={allCategories(data.settings.categories).filter((c) => INCOME_IDS.has(c.id) === (k === 'income')).map((c) => [c.id, c.name])} />
+      {others.length > 0 && <Toggle label={`Ändra även ${others.length} ${others.length === 1 ? 'annat köp' : 'andra köp'} härifrån`} hint="Appen minns det till nästa gång du läser in från banken." value={all} onChange={setAll} />}
       <DateField label="Datum" value={date} onChange={touch(setDate)} />
       {k === 'expense' && <>
         <button type="button" className="disclosure" aria-expanded={more} onClick={() => setMore(!more)}><Icon name={more ? 'down' : 'right'} size={18} />Kvitto, öppet köp och garanti</button>

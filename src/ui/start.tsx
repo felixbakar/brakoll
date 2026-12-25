@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { formatDate, nextWithDay } from '../core/dates.ts';
+import { formatDate, nextWithDay, nthDay } from '../core/dates.ts';
 import { formatKrRounded, parseAmount } from '../core/money.ts';
 import type { Bill, Method } from '../core/types.ts';
 import { commit, fresh, useApp } from '../data/store.ts';
@@ -64,7 +64,7 @@ export function StartPage() {
           <div className="quick-head"><CategoryIcon id={r.preset.category} /><b>{r.preset.name}</b><small>{r.preset.income ? 'Kommer' : 'Nästa'} {formatDate(nextWithDay(Number(r.day), today), today)}</small></div>
           <div className="quick-fields">
             <span className="amount"><input type="text" inputMode="decimal" autoComplete="off" aria-label={`Belopp för ${r.preset.name}`} placeholder="Belopp" value={r.amount} maxLength={14} onChange={(e: { target: HTMLInputElement }) => set(i, { amount: e.target.value })} /><span aria-hidden="true">kr</span></span>
-            <span className="select"><select aria-label={`Dag för ${r.preset.name}`} value={r.day} onChange={(e: { target: HTMLSelectElement }) => set(i, { day: e.target.value })}>{Array.from({ length: 31 }, (_, d) => <option key={d} value={d + 1}>{d === 30 ? 'Sista dagen' : `Den ${d + 1}:${[1, 2, 21, 22].includes(d + 1) ? 'a' : 'e'}`}</option>)}</select><Icon name="down" size={18} /></span>
+            <span className="select"><select aria-label={`Dag för ${r.preset.name}`} value={r.day} onChange={(e: { target: HTMLSelectElement }) => set(i, { day: e.target.value })}>{Array.from({ length: 31 }, (_, d) => <option key={d} value={d + 1}>{d === 30 ? 'Sista dagen' : `Den ${nthDay(d + 1)}`}</option>)}</select><Icon name="down" size={18} /></span>
             {!r.preset.income && <span className="select quick-wide"><select aria-label={`Hur betalas ${r.preset.name}?`} value={r.method} onChange={(e: { target: HTMLSelectElement }) => set(i, { method: e.target.value as Method })}><option value="manual">Betalar själv</option><option value="autogiro">Autogiro</option><option value="efaktura">E-faktura</option><option value="card">Dras på kort</option><option value="swish">Swish</option></select><Icon name="down" size={18} /></span>}
           </div>
         </li>))}

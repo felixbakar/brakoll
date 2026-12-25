@@ -121,7 +121,7 @@ function Shell() {
   return (
     <LockGate>
       {s.demo && <div className="banner"><span>Du tittar på ett exempel</span><button type="button" onClick={() => void leaveDemo().then(() => go('hem'))}>Avsluta</button></div>}
-      {update && <div className="banner"><span>En ny version finns</span><button type="button" onClick={() => activate()}>Uppdatera</button></div>}
+      {update && <div className="banner banner-update"><span>En ny version finns</span><button type="button" onClick={() => activate()}>Uppdatera</button></div>}
       <Route route={route} />
       <Tabs route={route} />
       <Overlays />

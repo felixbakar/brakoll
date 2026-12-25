@@ -2,6 +2,14 @@
 
 Newest version first.
 
+## 1.7.0 – 2026-12-25
+
+- Subscriptions: tick what you could do without and see what it saves per year.
+- Buttons for things bought often when adding an expense.
+- The update line stays on screen while scrolling, and the settings page gets its own update button.
+- Correct ordinals for the 2nd, 21st and 22nd.
+- Changing the category of a purchase can change every purchase from the same shop, and is remembered for the next bank file.
+
 ## 1.6.0 – 2026-12-25
 
 - Tap the lower part of the slip to see how the month adds up, line by line.

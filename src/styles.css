@@ -137,6 +137,8 @@ svg { display: block; flex: none; }
 .occ-overdue .punch { border-color: var(--red); }
 .occ-paid .punch { background: var(--green); border-color: var(--green); color: var(--on-green); }
 .punch-in { margin: 0; }
+.occ-cut .punch { background: var(--red); border-color: var(--red); color: var(--on-red); }
+.occ-cut .occ-main b { text-decoration: line-through; color: var(--ink-2); }
 .occ-paid .punch svg { animation: pop .2s ease-out; }
 @keyframes pop { from { transform: scale(.3); } }
 .occ-main, .txn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 8px; min-height: 60px; }
@@ -219,6 +221,7 @@ svg { display: block; flex: none; }
 .chip .icon { color: var(--blue); }
 .chip-on { background: var(--blue); border-color: var(--blue); color: var(--on-blue); font-weight: 700; }
 .chip-on .icon { color: inherit; }
+.chips-gap { margin: -4px 0 16px; }
 .chip:disabled { opacity: .5; }
 .ownrow { display: flex; gap: 10px; margin-top: 12px; }
 .ownrow input, .quick input, .quick select { flex: 1; min-width: 0; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 10px; border: 1.5px solid var(--line-strong); background: var(--slip); font-size: 17px; appearance: none; -webkit-appearance: none; }
@@ -399,6 +402,7 @@ svg { display: block; flex: none; }
 .toast button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; padding: 12px 8px; margin: -12px -8px; }
 .toast-bad { background: var(--red); color: var(--on-red); }
 .banner { display: flex; justify-content: center; align-items: center; gap: 14px; padding: calc(var(--safe-t) + 6px) 16px 6px; background: var(--amber-soft); }
+.banner-update { position: sticky; top: 0; z-index: 4; }
 .banner button { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 40px; }
 .banner ~ .page { padding-top: 16px; }
 .banner ~ .page .envelope { margin-top: -16px; padding-top: 8px; }

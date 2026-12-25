@@ -187,6 +187,18 @@ export function iOwe(d: Data, recs: RecMap, today: ISO): Occ[] {
   return occurrences(list, recs, first, addDays(today, 31), today, d.settings.soonDays).filter((o) => o.status === 'overdue' || o.status === 'soon');
 }
 
+/** What the user buys most often lately, for one-tap entry. */
+export function frequentBuys(d: Data, today: ISO, max = 6): { text: string; category: string }[] {
+  const seen = new Map<string, { text: string; category: string; n: number; last: ISO }>();
+  for (const t of d.txns) {
+    if (t.deletedAt || t.kind !== 'expense' || !t.text || diffDays(t.date, today) > 120) continue;
+    const k = t.text.toLowerCase(), old = seen.get(k);
+    if (!old) seen.set(k, { text: t.text, category: t.category, n: 1, last: t.date });
+    else { old.n++; if (t.date >= old.last) { old.last = t.date; old.category = t.category; } }
+  }
+  return [...seen.values()].filter((x) => x.n > 1).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, max).map(({ text, category }) => ({ text, category }));
+}
+
 export interface YearReview {
   year: string; count: number; billTotal: Ore; onTime: number | null; spent: Ore; income: Ore; saved: Ore;
   biggest: { name: string; id: string; amount: Ore } | null;

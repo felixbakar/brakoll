@@ -482,6 +482,26 @@ export const tests = [
     await swipe(10, 300); await has(page.locator('.monthnav'), 'November');
   }, { only: 'chromium' }],
 
+  ['subscriptions can be weighed before cancelling', async ({ page, url }) => {
+    await demo(page, url); await go(page, 'mer/abonnemang');
+    await page.getByRole('button', { name: 'Räkna på att säga upp Filmtjänst' }).click(); await page.getByRole('button', { name: 'Räkna på att säga upp Bredband' }).click();
+    await has(page.locator('.note-good'), 'Säger du upp de 2 sparar du 6 576 kr om året, 548 kr i månaden. Tänk på att Bredband har bindningstid.');
+  }],
+
+  ['a shop can be moved to another category in one go', async ({ page, url }) => {
+    await demo(page, url); await go(page, 'mer/utgifter');
+    await page.locator('.txn', { hasText: 'Willys' }).first().click();
+    await sheet(page).getByLabel('Kategori').selectOption('hem');
+    await has(sheet(page), 'andra köp härifrån');
+    await sheet(page).getByRole('button', { name: 'Spara' }).click(); await has(page.locator('.toast'), 'köp har fått ny kategori'); await saved(page);
+    await page.reload(); await page.getByLabel('Sök bland utgifter').fill('willys');
+    assert.equal(await page.locator('.txn', { hasText: ', mat' }).count(), 0);
+    await go(page, 'mer/installningar'); await page.getByText('Det appen har lärt sig').click(); await has(sheet(page), 'willys Hem och växter');
+    await page.keyboard.press('Escape'); await add(page, 'Utgift');
+    await sheet(page).getByRole('button', { name: 'Karlstadsbuss' }).click();
+    assert.equal(await sheet(page).getByLabel('Var eller vad?').inputValue(), 'Karlstadsbuss'); assert.equal(await sheet(page).getByLabel('Kategori').inputValue(), 'transport');
+  }],
+
   ['the code lock keeps others out and lets the owner in', async ({ page, url }) => {
     await page.goto(url);
     await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-31' });
@@ -549,8 +569,9 @@ export const tests = [
     await addBill(page, { name: 'Hyra', amount: '6450', due: '2030-12-30' });
     publish(nextVersion());
     await go(page, 'mer/installningar');
-    await page.getByText('Leta efter ny version').click();
-    await page.locator('.banner').getByRole('button', { name: 'Uppdatera' }).click();
+    await page.getByText('Leta efter ny version').click(); await page.getByText('Uppdatera nu').waitFor();
+    assert.ok(await page.locator('.banner').evaluate((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight; }), 'the update line is on screen');
+    await page.getByText('Uppdatera nu').click();
     await page.waitForFunction(() => document.body.innerText.includes('Bra koll 99.0.0'));
     await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click();
     await has(page.locator('main'), 'Hyra');

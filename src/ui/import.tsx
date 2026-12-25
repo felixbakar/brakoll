@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { occurrences, type Occ } from '../core/bills.ts';
 import { decodeText, findRecurring, matchRows, parseCsv, readTable, type BankRow, type Match } from '../core/bankfile.ts';
 import { allCategories, guessCategory, INCOME_IDS } from '../core/categories.ts';
-import { addDays, addMonths, formatDate, make, daysInMonth, parts } from '../core/dates.ts';
+import { addDays, addMonths, nthDay, formatDate, make, daysInMonth, parts } from '../core/dates.ts';
 import { formatKr } from '../core/money.ts';
 import { readXlsx } from '../core/xlsx.ts';
 import { importBank, knownHashes } from '../data/actions.ts';
@@ -78,7 +78,7 @@ export function ImportSheet() {
         <ul className="occs">{p.matches.map((m) => { const on = !offPay.has(m.row.hash); return <li key={m.row.hash} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}><button type="button" className="punch" aria-pressed={on} aria-label={`${m.occ.bill.name}, bocka av`} onClick={() => flip(offPay, setOffPay, m.row.hash)}>{on && <Icon name="check" size={18} />}</button><span className="occ-main"><span className="occ-text"><b>{m.occ.bill.name}</b><small>{m.row.text}, {formatDate(m.row.date, today)}</small></span><b className="num">{formatKr(Math.abs(m.row.amount))}</b></span></li>; })}</ul>
       </Section>}
       {p.recurring.length > 0 && <Section title="Ser ut som räkningar"><p className="sheet-text">De här återkommer varje månad men finns inte bland dina räkningar.</p>
-        <ul className="occs">{p.recurring.map((r) => <li key={r.text}><button type="button" className="txn" onClick={() => addRecurring(r)}><Icon name="plus" /><span className="occ-text"><b>{r.text}</b><small>Runt den {r.day}:e, {r.count} månader i rad</small></span><b className="num">{formatKr(r.amount)}</b></button></li>)}</ul>
+        <ul className="occs">{p.recurring.map((r) => <li key={r.text}><button type="button" className="txn" onClick={() => addRecurring(r)}><Icon name="plus" /><span className="occ-text"><b>{r.text}</b><small>Runt den {nthDay(r.day)}, {r.count} månader i rad</small></span><b className="num">{formatKr(r.amount)}</b></button></li>)}</ul>
       </Section>}
       {p.rest.length > 0 && <Section title={`${p.rest.length} övriga rader`} aside={<button type="button" className="textlink" onClick={() => setOffTx(offTx.size ? new Set() : new Set(p.rest.map((r) => r.hash)))}>{offTx.size ? 'Välj alla' : 'Välj inga'}</button>}>
         <ul className="occs">{p.rest.slice(0, limit).map((r) => { const on = !offTx.has(r.hash); return (

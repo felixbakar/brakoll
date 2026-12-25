@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { currentTerm, yearlyCost } from '../core/bills.ts';
 import { categoryOf } from '../core/categories.ts';
 import { periodRange, periodOf } from '../core/period.ts';
-import { formatDate } from '../core/dates.ts';
+import { formatDate, nthDay } from '../core/dates.ts';
 import { formatKrRounded } from '../core/money.ts';
 import { demoData } from '../data/demo.ts';
 import { dropDatabase, REAL_DB } from '../data/db.ts';
@@ -12,11 +12,12 @@ import { Button, Confirm, cx, LinkRow, Page, Section, Segments, SelectField, She
 import { closeSheet, go, openSheet } from './shell.ts';
 import { CATEGORY_ICONS, Icon } from './icons.tsx';
 import { SetPinSheet } from './lock.tsx';
-import { checkForUpdate } from './pwa.ts';
+import { activate, checkForUpdate, useUpdate } from './pwa.ts';
 
 export function SettingsPage() {
   const { data, today, demo } = useApp();
   const s = data.settings;
+  const update = useUpdate();
   const [checking, setChecking] = useState(false);
   const range = periodRange(periodOf(today, s.periodDay), s.periodDay);
   const salary = data.bills.find((b) => b.category === 'lon' && !b.deletedAt);
@@ -25,7 +26,7 @@ export function SettingsPage() {
     <Page title="Inställningar" backTo="mer">
       <Section title="Utseende"><Segments label="Tema" value={s.theme} onChange={(theme) => void updateSettings({ theme })} options={[['auto', 'Som telefonen'], ['light', 'Ljust'], ['dark', 'Mörkt']]} /></Section>
       <Section title="Månaden">
-        <SelectField label="Månaden börjar" value={String(s.periodDay)} onChange={(v) => void updateSettings({ periodDay: Number(v) })} options={Array.from({ length: 28 }, (_, i) => [String(i + 1), i === 0 ? 'Den 1:a, som vanligt' : i + 1 === suggested ? `Den ${i + 1}:e, på lönedagen` : `Den ${i + 1}:e`])} hint={s.periodDay === 1 ? 'Välj lönedagen om du hellre vill se vad varje lön ska räcka till.' : `Nu: ${formatDate(range.from, today)} till ${formatDate(range.to, today)}`} />
+        <SelectField label="Månaden börjar" value={String(s.periodDay)} onChange={(v) => void updateSettings({ periodDay: Number(v) })} options={Array.from({ length: 28 }, (_, i) => [String(i + 1), i === 0 ? 'Den 1:a, som vanligt' : i + 1 === suggested ? `Den ${nthDay(i + 1)}, på lönedagen` : `Den ${nthDay(i + 1)}`])} hint={s.periodDay === 1 ? 'Välj lönedagen om du hellre vill se vad varje lön ska räcka till.' : `Nu: ${formatDate(range.from, today)} till ${formatDate(range.to, today)}`} />
         <SelectField label="Visa under Betala nu" value={String(s.soonDays)} onChange={(v) => void updateSettings({ soonDays: Number(v) })} options={[['1', '1 dag före'], ['3', '3 dagar före'], ['5', '5 dagar före'], ['7', 'En vecka före'], ['10', '10 dagar före'], ['14', 'Två veckor före']]} />
       </Section>
       <Section title="Delade räkningar"><PartnerField value={s.partner} /></Section>
@@ -42,7 +43,7 @@ export function SettingsPage() {
       <Section title="Om appen">
         <p className="lead">Bra koll {__VERSION__}. Allt sparas i den här telefonen och appen kan inte skicka något vidare.</p>
         <div className="links">
-          <LinkRow icon="repeat" title={checking ? 'Letar …' : 'Leta efter ny version'} onClick={() => { setChecking(true); void checkForUpdate().then((r) => { setChecking(false); if (r === 'none') toast('Du har den senaste versionen'); if (r === 'offline') toast('Kunde inte leta. Är du uppkopplad?'); }); }} />
+          {update ? <LinkRow icon="download" title="Uppdatera nu" text="En ny version är hämtad. Dina räkningar ligger kvar." onClick={() => activate()} /> : <LinkRow icon="repeat" title={checking ? 'Letar …' : 'Leta efter ny version'} onClick={() => { setChecking(true); void checkForUpdate().then((r) => { setChecking(false); if (r === 'none') toast('Du har den senaste versionen'); if (r === 'offline') toast('Kunde inte leta. Är du uppkopplad?'); }); }} />}
           {demo ? <LinkRow icon="eye" title="Avsluta exemplet" onClick={() => void leaveDemo().then(() => go('hem'))} /> : <LinkRow icon="eye" title="Titta på exemplet" text="Dina egna räkningar ligger kvar orörda" onClick={() => void enterDemo(demoData(today)).then(() => go('hem'))} />}
           {!demo && <LinkRow icon="trash" tone="bad" title="Radera allt" onClick={() => openSheet(<EraseSheet />)} />}
         </div>

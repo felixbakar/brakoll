@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatKr, formatNumber, parseAmount, toInput } from '../../src/core/money.ts';
-import { addMonths, formatDate, isISO, nextWithDay, relative, weekday } from '../../src/core/dates.ts';
+import { addMonths, formatDate, isISO, nextWithDay, nthDay, relative, weekday } from '../../src/core/dates.ts';
 import { bankDayOnOrAfter, bankDayOnOrBefore, easterSunday, holidayName, isBankDay } from '../../src/core/bankdays.ts';
 import { periodOf, periodRange } from '../../src/core/period.ts';
 import { termDates } from '../../src/core/recurrence.ts';
@@ -42,6 +42,8 @@ test('the next date with a given day', () => {
   assert.equal(nextWithDay(25, '2026-12-25'), '2026-12-25'); assert.equal(nextWithDay(24, '2026-12-25'), '2027-01-24');
   assert.equal(nextWithDay(31, '2027-02-03'), '2027-02-28'); assert.equal(nextWithDay(30, '2027-02-28'), '2027-02-28'); assert.equal(nextWithDay(1, '2026-12-31'), '2027-01-01');
 });
+
+test('ordinals', () => assert.deepEqual([1, 2, 3, 11, 12, 21, 22, 23, 31].map(nthDay), ['1:a', '2:a', '3:e', '11:e', '12:e', '21:a', '22:a', '23:e', '31:a']));
 
 test('Swedish bank holidays', () => {
   assert.equal(easterSunday(2026), '2026-04-05');

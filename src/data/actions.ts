@@ -66,6 +66,21 @@ export function restore(table: Deletable, value: Entity, name: string) {
   return commit([{ table, value: { ...value, deletedAt: null } } as Change], `${name} återställd`, { undoable: false });
 }
 
+/** Other purchases from the same place, found the same way as learned categories. */
+export function sameShop(t: Pick<Txn, 'text' | 'kind'>, id: string | null): Txn[] {
+  const key = ruleKey(t.text);
+  return key.length < 3 ? [] : getState().data.txns.filter((x) => !x.deletedAt && x.id !== id && x.kind === t.kind && ruleKey(x.text) === key);
+}
+
+/** Moves every purchase from one shop to a category and remembers it for the next bank file. */
+export function saveTxnForAll(v: Omit<Txn, keyof Entity>, existing: Txn) {
+  const others = sameShop(v, existing.id).filter((x) => x.category !== v.category), { settings } = getState().data, match = ruleKey(v.text);
+  return commit([
+    { table: 'txns', value: { ...existing, ...v } }, ...others.map((x) => ({ table: 'txns' as const, value: { ...x, category: v.category } })),
+    { table: 'settings', value: { ...settings, rules: [...settings.rules.filter((r) => r.match !== match), { match, category: v.category }] } },
+  ], `${others.length + 1} köp har fått ny kategori`);
+}
+
 export function saveTxn(v: Omit<Txn, keyof Entity>, existing: Txn | null) {
   return commit([{ table: 'txns', value: existing ? { ...existing, ...v } : (fresh(v) as Txn) }], existing ? 'Ändringen är sparad' : v.kind === 'income' ? 'Inkomst tillagd' : 'Utgift tillagd');
 }

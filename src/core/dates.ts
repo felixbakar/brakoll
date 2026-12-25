@@ -66,6 +66,8 @@ export function nextWithDay(day: number, today: ISO): ISO {
     if (d >= today) return d;
   }
 }
+/** Swedish ordinals: 1:a, 2:a, 3:e … 21:a, 22:a, 31:a. */
+export const nthDay = (d: number) => `${d}:${(d % 10 === 1 || d % 10 === 2) && d !== 11 && d !== 12 ? 'a' : 'e'}`;
 export function localToday(now: Date = new Date()): ISO {
   return make(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }

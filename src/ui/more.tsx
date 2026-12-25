@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { currentTerm, nextOpen, occurrences, yearlyCost } from '../core/bills.ts';
+import { cashPart, currentTerm, nextOpen, occurrences, yearlyCost } from '../core/bills.ts';
 import { allCategories, categoryOf, INCOME_IDS } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, isISO, monthName } from '../core/dates.ts';
 import { billAccount, goalSaved, iOwe, owedToMe, summarize } from '../core/economy.ts';
@@ -7,6 +7,7 @@ import { toIcs } from '../core/ics.ts';
 import { balanceNow, describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
 import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
+import { describeRule } from '../core/recurrence.ts';
 import type { Bill, Entity, Goal, Loan } from '../core/types.ts';
 import { patchBill, pay, remove, restore, setBudget, settle, settleAll } from '../data/actions.ts';
 import { commit, fresh, newId, toast, updateSettings, useApp } from '../data/store.ts';
@@ -58,12 +59,19 @@ export function SubsPage() {
   const subs = data.bills.filter((b) => b.subscription && !b.deletedAt && !b.paused && nextOpen(b, recs, today)).sort((a, b) => yearlyCost(b, today) - yearlyCost(a, today));
   const others = data.bills.filter((b) => !b.subscription && b.kind === 'bill' && !b.deletedAt && ['streaming', 'internet'].includes(b.category) && nextOpen(b, recs, today));
   const total = subs.reduce((s, b) => s + yearlyCost(b, today), 0);
+  const [cut, setCut] = useState<Set<string>>(new Set());
+  const picked = subs.filter((b) => cut.has(b.id)), saving = picked.reduce((s, b) => s + yearlyCost(b, today), 0), bound = picked.filter((b) => b.bindingUntil && b.bindingUntil > today);
   const binding = subs.filter((b) => b.bindingUntil && b.bindingUntil >= today).sort((a, b) => a.bindingUntil!.localeCompare(b.bindingUntil!));
   return (
     <Page title="Abonnemang" backTo="mer">
       {subs.length ? <>
         <div className="tiles"><div className="tile"><small>Per år</small><b className="num">{formatKrRounded(total)}</b></div><div className="tile"><small>Per månad</small><b className="num">{formatKrRounded(total / 12)}</b></div></div>
-        <Section title="Dyrast först"><ul className="occs">{subs.map((b) => <li key={b.id}><button type="button" className="txn" onClick={() => go('rakning/' + b.id)}><CategoryIcon id={b.category} /><span className="occ-text"><b>{b.name}</b><small>{formatKr(currentTerm(b, today).amount)} {currentTerm(b, today).every === 1 ? 'i månaden' : 'per gång'}</small></span><b className="num">{formatKrRounded(yearlyCost(b, today))}</b></button></li>)}</ul></Section>
+        <Section title="Vad kan du vara utan?"><p className="sheet-text">Bocka i det du funderar på att säga upp.</p>
+          <ul className="occs">{subs.map((b) => { const on = cut.has(b.id), t = currentTerm(b, today); return <li key={b.id} className={cx('occ', on && 'occ-cut')}>
+            <button type="button" className="punch" aria-pressed={on} aria-label={`Räkna på att säga upp ${b.name}`} onClick={() => { const n = new Set(cut); if (on) n.delete(b.id); else n.add(b.id); setCut(n); }}>{on && <Icon name="close" size={16} />}</button>
+            <button type="button" className="occ-main" onClick={() => go('rakning/' + b.id)}><span className="occ-text"><b>{b.name}</b><small>{formatKr(cashPart(b, t.amount))} {describeRule(t.unit, t.every).toLowerCase()}</small></span><span className="occ-sum"><b className="num">{formatKrRounded(yearlyCost(b, today))}</b><small>per år</small></span></button></li>; })}</ul>
+          <div aria-live="polite">{saving > 0 && <p className="note note-good"><Icon name="check" size={18} /><span>Säger du upp {cut.size === 1 ? 'det' : `de ${cut.size}`} sparar du <b className="num">{formatKrRounded(saving)}</b> om året, {formatKrRounded(saving / 12)} i månaden.{bound.length > 0 && ` Tänk på att ${bound.map((b) => b.name).join(' och ')} har bindningstid.`}</span></p>}</div>
+        </Section>
         {binding.length > 0 && <Section title="Bindningstid">{<ul className="occs">{binding.map((b) => { const last = addMonths(b.bindingUntil!, -(b.noticeMonths ?? 0)); return <li key={b.id} className="plainrow"><b>{b.name}</b><small>Bunden till {formatDate(b.bindingUntil!, today)}{b.noticeMonths ? (last >= today ? `. Säg upp senast ${formatDate(last, today)} om du vill byta då.` : `. Uppsägningstiden på ${b.noticeMonths} mån går förbi bindningstiden.`) : '.'}</small></li>; })}</ul>}</Section>}
       </> : <Empty icon="repeat" title="Inga abonnemang markerade" text="Slå på Abonnemang när du ändrar en räkning, så ser du här vad de kostar per år." />}
       {others.length > 0 && <Section title="Är det här abonnemang?"><ul className="occs">{others.map((b) => <li key={b.id}><button type="button" className="txn" onClick={() => void patchBill(b, { subscription: true }, `${b.name} är markerad som abonnemang`)}><Icon name="plus" /><span className="occ-text"><b>{b.name}</b><small>Tryck för att lägga till</small></span></button></li>)}</ul></Section>}
