@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { formatKr, type Ore } from '../core/money.ts';
+import { makeQr, qrPath } from '../core/qr-make.ts';
 import { formatSwish, swishLink, swishNumber } from '../core/swish.ts';
 import { getState, updateSettings, useApp } from '../data/store.ts';
 import { Button, copyText, LinkButton, Sheet, TextField } from './parts.tsx';
@@ -26,18 +27,32 @@ export function SwishButton({ who, amount, message }: { who: string; amount: Ore
     : <Button kind="main" icon="wallet" full onClick={() => openSheet(<NumberSheet who={name} />)}>Swisha {formatKr(amount)}</Button>;
 }
 
-/** Sends a message with a link that pays me back. */
-export async function askForMoney(text: string, amount: Ore, message: string): Promise<void> {
-  const mine = getState().data.settings.swish;
-  if (!mine) { openSheet(<NumberSheet who="" onDone={() => openSheet(<Ready text={text} amount={amount} message={message} />)} />); return; }
-  const full = `${text}\n\nBetala här: ${swishLink(mine, amount, message)}`;
-  if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ text: full }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
-  }
-  await copyText(full, 'Meddelandet är');
+/** Shows a code the other person can scan, and can send the same thing as a message. Asks for my number the first time. */
+export function askForMoney(text: string, amount: Ore, message: string): void {
+  const show = () => openSheet(<AskSheet text={text} amount={amount} message={message} />);
+  if (getState().data.settings.swish) show(); else openSheet(<NumberSheet who="" onDone={show} />);
 }
 
-/** Phones only open the share menu straight after a tap, so there has to be one after the number is saved. */
-function Ready({ text, amount, message }: { text: string; amount: Ore; message: string }) {
-  return <Sheet title="Klart att skicka" className="sheet-small" footer={<Button kind="main" full icon="share" onClick={() => { closeSheet(); void askForMoney(text, amount, message); }}>Skicka</Button>}><p className="sheet-text">Meddelandet får en länk som öppnar Swish med ditt nummer och {formatKr(amount)} ifyllt.</p></Sheet>;
+function AskSheet({ text, amount, message }: { text: string; amount: Ore; message: string }) {
+  const mine = useApp().data.settings.swish, link = swishLink(mine, amount, message);
+  const send = async () => {
+    const full = `${text}\n\nBetala här: ${link}`;
+    if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ text: full }); closeSheet(); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    await copyText(full, 'Meddelandet är');
+  };
+  return (
+    <Sheet title={`Be om ${formatKr(amount)}`} footer={<Button kind="main" full icon="share" onClick={() => void send()}>Skicka som meddelande</Button>}>
+      <QrCode text={link} label={`Swish-kod på ${formatKr(amount)}`} />
+      <p className="sheet-text qr-text">Låt den andra skanna koden i Swish. Pengarna kommer till {formatSwish(mine)}.</p>
+    </Sheet>
+  );
+}
+
+/** Always dark on white, in both themes: many readers cannot see it the other way around. */
+export function QrCode({ text, label }: { text: string; label: string }) {
+  const qr = useMemo(() => makeQr(text), [text]);
+  if (!qr) return null;
+  return <svg className="qr" viewBox={`-4 -4 ${qr.dim + 8} ${qr.dim + 8}`} role="img" aria-label={label} shapeRendering="crispEdges"><rect x={-4} y={-4} width={qr.dim + 8} height={qr.dim + 8} fill="#fff" /><path d={qrPath(qr)} fill="#000" /></svg>;
 }

@@ -1,9 +1,9 @@
-import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { Component, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { occurrences, overdue } from '../core/bills.ts';
 import { addDays } from '../core/dates.ts';
 import { autoSettle } from '../data/actions.ts';
-import { boot, dismiss, leaveDemo, refreshToday, useApp, useToasts } from '../data/store.ts';
+import { boot, clearOldToasts, dismiss, leaveDemo, refreshToday, useApp, useToasts } from '../data/store.ts';
 import { AnalysisPage } from './analysis.tsx';
 import { BackupPage } from './backup.tsx';
 import { BillForm, PasteSheet } from './bill-form.tsx';
@@ -88,6 +88,8 @@ function Toasts() {
   const list = useToasts(), sheets = useSheets();
   const [host, setHost] = useState<Element>(document.body);
   useLayoutEffect(() => { setHost([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body); }, [sheets]);
+  const open = useRef(0);
+  useLayoutEffect(() => { if (sheets.length > open.current) clearOldToasts(); open.current = sheets.length; }, [sheets]);
   return createPortal(<div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={t.tone ? 'toast toast-bad' : 'toast'}><span>{t.text}</span>{t.undo && <button type="button" onClick={() => { t.undo!(); dismiss(t.id); }}>Ångra</button>}</div>)}</div>, host);
 }
 

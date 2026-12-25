@@ -43,6 +43,11 @@ export function dismiss(id: number) { toasts = toasts.filter((t) => t.id !== id)
 
 /** An undo button must never outlive the data it belongs to. */
 function clearToasts() { toasts = []; }
+/** Something new was opened, so what was said before is old news and would only cover it. Errors stay. */
+export function clearOldToasts() {
+  const left = toasts.filter((t) => t.tone);
+  if (left.length !== toasts.length) { toasts = left; emit(); }
+}
 
 export const newId = () => crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 

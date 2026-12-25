@@ -268,7 +268,7 @@ export function SharedPage() {
         <Button full icon="plus" onClick={() => openSheet(<TxnForm shared />)}>Dela ett köp</Button>
         {names.map((n) => <Person key={n} name={n} debts={debts.filter((x) => x.who === n)} />)}
         {!names.length && <p className="note note-good"><Icon name="check" size={18} />Allt är uppgjort.</p>}
-        {shared.length > 0 && <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul><Button full icon="share" onClick={() => void sendBills(shared)}>Skicka dem till den andras app</Button><p className="aside-line">Du skickar en länk. Allt vänds automatiskt, så den andra ser sin del och vem som betalar.</p></Section>}
+        {shared.length > 0 && <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul><Button full icon="share" onClick={() => void sendBills(shared)}>Skicka dem till den andras app</Button></Section>}
       </>}
     </Page>
   );
@@ -286,7 +286,7 @@ function Person({ name, debts }: { name: string; debts: Debt[] }) {
       {both && <p className="lead"><b>{verdict}</b> {debts.some((x) => x.amount > 0) && 'Då är allt kvittat.'}</p>}
       <ul className="occs">{debts.map((x) => <li key={x.key}><button type="button" className="txn" onClick={() => void settleDebts([x])}>{x.occ ? <CategoryIcon id={x.occ.bill.category} /> : <CategoryIcon id={x.txn!.category} />}<span className="occ-text"><b>{x.name}</b><small>{formatDate(x.date, today)}, tryck när {x.amount > 0 ? 'du fått pengarna' : 'du har betalat'}</small></span><b className={cx('num', x.amount > 0 && 'plus')}>{x.amount > 0 ? '+' : ''}{formatKr(x.amount)}</b><span className="punch punch-in" aria-hidden="true"><Icon name="check" size={18} /></span></button></li>)}</ul>
       {net < 0 && <div className="row row-main"><SwishButton who={name} amount={-net} message={note} /></div>}
-      {net > 0 && <div className="row row-main"><Button kind="main" full icon="share" onClick={() => void askForMoney(message, net, note)}>Be om {formatKr(net)} med Swish</Button></div>}
+      {net > 0 && <div className="row row-main"><Button kind="main" full icon="qr" onClick={() => askForMoney(message, net, note)}>Be om {formatKr(net)} med Swish</Button></div>}
       <div className="row row-even"><Button icon="copy" onClick={() => void copyText(message, 'Meddelandet är')}>Kopiera text</Button><Button icon="check" onClick={() => void settleDebts(debts)}>{both ? 'Allt uppgjort' : 'Allt återbetalt'}</Button></div>
     </Section>
   );

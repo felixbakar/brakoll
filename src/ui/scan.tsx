@@ -8,7 +8,8 @@ import { PasteSheet } from './bill-form.tsx';
 import { ImportSheet } from './import.tsx';
 import { openInvoice } from './invoice.tsx';
 import { Button, pickFile, Sheet } from './parts.tsx';
-import { closeSheet, openSheet } from './shell.ts';
+import { closeSheet, go, openSheet } from './shell.ts';
+import { findCode } from '../core/share.ts';
 import { Icon } from './icons.tsx';
 
 type Source = HTMLVideoElement | HTMLImageElement;
@@ -43,6 +44,8 @@ export function ScanSheet() {
   const done = useRef(false);
 
   const found = (text: string): boolean => {
+    const bills = findCode(text);
+    if (bills) { done.current = true; navigator.vibrate?.(40); closeSheet(); go('ta-emot/' + bills); return true; }
     const p = parseBill(text, getState().today);
     if (p.amount === null && !p.ocr) { setMessage('Den koden hör inte till en faktura. Leta efter en QR-kod vid betalningsuppgifterna.'); return false; }
     done.current = true;

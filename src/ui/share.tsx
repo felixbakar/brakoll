@@ -7,10 +7,11 @@ import { describeRule } from '../core/recurrence.ts';
 import { packBills, shareLink, unpackBills, type Incoming } from '../core/share.ts';
 import type { Bill } from '../core/types.ts';
 import { commit, fresh, getState, useApp } from '../data/store.ts';
-import { Button, CategoryIcon, copyText, cx, Empty, Page, Section } from './parts.tsx';
+import { Button, CategoryIcon, copyText, cx, Empty, Page, Section, Sheet } from './parts.tsx';
 import { Icon } from './icons.tsx';
 import { installed } from './pwa.ts';
-import { go } from './shell.ts';
+import { closeSheet, go, openSheet } from './shell.ts';
+import { QrCode } from './swish.tsx';
 
 export async function sendBills(bills: Bill[]) {
   const { recs, today } = getState();
@@ -18,11 +19,24 @@ export async function sendBills(bills: Bill[]) {
   if (!list.length) return;
   const url = shareLink(location.href, await packBills(list));
   const text = list.length === 1 ? `${list[0].bill.name} till Bra koll` : `${list.length} räkningar till Bra koll`;
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ title: 'Bra koll', text, url }); return; }
-    catch (e) { if ((e as Error).name === 'AbortError') return; }
-  }
-  await copyText(url, 'Länken är');
+  openSheet(<SendSheet url={url} text={text} count={list.length} />);
+}
+
+/** Side by side the other phone scans the code. Otherwise the same thing goes as a link. */
+function SendSheet({ url, text, count }: { url: string; text: string; count: number }) {
+  const send = async () => {
+    if (typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ title: 'Bra koll', text, url }); closeSheet(); return; }
+      catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    await copyText(url, 'Länken är');
+  };
+  return (
+    <Sheet title={count === 1 ? 'Skicka räkningen' : `Skicka ${count} räkningar`} footer={<Button kind="main" full icon="share" onClick={() => void send()}>Skicka länken</Button>}>
+      {url.length <= 700 && <><QrCode text={url} label="Kod med räkningarna" /><p className="sheet-text qr-text">Sitter ni bredvid varandra? Öppna Bra koll på den andra telefonen, tryck på Skanna och rikta kameran hit.</p></>}
+      <p className="sheet-text qr-text">Beloppen vänds automatiskt, så den andra ser sin del.</p>
+    </Sheet>
+  );
 }
 
 /** Where a shared link lands. Nothing is added until the person says so. */

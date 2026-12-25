@@ -182,9 +182,9 @@ function timing(m: Uint8Array, dim: number): number {
 
 // ── Error correction ──────────────────────────────────────────────────────────
 
-const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+export const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
 for (let i = 0, x = 1; i < 255; i++) { EXP[i] = EXP[i + 255] = x; LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
-const mul = (a: number, b: number) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
+export const mul = (a: number, b: number) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
 const inv = (a: number) => EXP[255 - LOG[a]];
 
 /** Reed-Solomon, corrected in place. False when there is too much damage. */
@@ -223,23 +223,23 @@ export function correct(msg: Uint8Array, ecc: number): boolean {
 }
 
 // Per version 1-40, for the levels L, M, Q, H.
-const ECC_PER_BLOCK = [
+export const ECC_PER_BLOCK = [
   [7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
   [10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
   [13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
   [17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30]];
-const BLOCKS = [
+export const BLOCKS = [
   [1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
   [1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
   [1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
   [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81]];
 const LEVEL = [1, 0, 3, 2]; // the two format bits → index above
 
-const MASKS: ((x: number, y: number) => boolean)[] = [
+export const MASKS: ((x: number, y: number) => boolean)[] = [
   (x, y) => (x + y) % 2 === 0, (_, y) => y % 2 === 0, (x) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
   (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => ((x * y) % 2) + ((x * y) % 3) === 0, (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0];
 
-function formatBits(data: number): number {
+export function formatBits(data: number): number {
   let r = data;
   for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >> 9) * 0x537);
   return ((data << 10) | r) ^ 0x5412;
@@ -259,14 +259,14 @@ function readFormat(m: Uint8Array, dim: number): number | null {
   return found;
 }
 
-function alignmentCentres(ver: number): number[] {
+export function alignmentCentres(ver: number): number[] {
   if (ver === 1) return [];
   const n = Math.floor(ver / 7) + 2, step = ver === 32 ? 26 : Math.ceil((ver * 4 + 4) / (n * 2 - 2)) * 2, out = [6];
   for (let pos = ver * 4 + 10; out.length < n; pos -= step) out.splice(1, 0, pos);
   return out;
 }
 
-function functionModules(ver: number): Uint8Array {
+export function functionModules(ver: number): Uint8Array {
   const dim = ver * 4 + 17, f = new Uint8Array(dim * dim);
   const box = (x: number, y: number, w: number, h: number) => { for (let j = Math.max(0, y); j < Math.min(dim, y + h); j++) for (let i = Math.max(0, x); i < Math.min(dim, x + w); i++) f[j * dim + i] = 1; };
   box(0, 0, 9, 9); box(dim - 8, 0, 8, 9); box(0, dim - 8, 9, 8); box(6, 0, 1, dim); box(0, 6, dim, 1);

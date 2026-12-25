@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 2.8.0 – 2026-12-25
+
+- A Swish code on the screen: the other person scans it and pays their part, with receiver, amount and message in place. The codes are drawn by the app itself and checked against two independent readers.
+- Bills can be handed over the same way. The other phone opens Bra koll, taps Skanna and points at the screen.
+- Fixed: a message such as "Hyra betald" could cover a button for up to seven seconds. It now goes away as soon as something new is opened.
+
 ## 2.7.1 – 2026-12-25
 
 - Fixed: the same days read again as another kind of file, such as first PDF and then CSV, could add a purchase twice when it had been typed in by hand or was a Swish payment.
