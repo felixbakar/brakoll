@@ -69,22 +69,35 @@ function build(bill: Bill, nominal: ISO, termAmount: Ore, rec: Rec | null, today
   return { id: occId(bill.id, nominal), bill, nominal, due, payBy, amount, mine: shareOf(amount, bill.share), status, rec };
 }
 
+const grouped = new WeakMap<RecMap, Map<string, Rec[]>>();
+
+/** Records per bill. The map is replaced on every change, so it can be indexed once. */
+export function recsOf(recs: RecMap, billId: string): Rec[] {
+  let by = grouped.get(recs);
+  if (!by) {
+    by = new Map();
+    for (const r of recs.values()) {
+      if (r.deletedAt) continue;
+      const list = by.get(r.billId);
+      if (list) list.push(r); else by.set(r.billId, [r]);
+    }
+    grouped.set(recs, by);
+  }
+  return by.get(billId) ?? [];
+}
+
 /** Moved due dates can enter or leave the window, so look a little outside it. */
 const SLACK = 100;
 
 export function occurrences(bills: Bill[], recs: RecMap, from: ISO, to: ISO, today: ISO, soonDays = 5): Occ[] {
   const out: Occ[] = [];
-  const byBill = new Map<string, Rec[]>();
-  for (const r of recs.values()) {
-    if (r.deletedAt) continue;
-    const list = byBill.get(r.billId);
-    if (list) list.push(r); else byBill.set(r.billId, [r]);
-  }
   for (const bill of bills) {
     if (bill.deletedAt) continue;
-    const mine = new Map((byBill.get(bill.id) ?? []).map((r) => [r.nominal, r]));
+    const mine = new Map(recsOf(recs, bill.id).map((r) => [r.nominal, r]));
     const used = new Set<ISO>();
-    for (const { nominal, term } of nominals(bill, addDays(from, -SLACK), addDays(to, SLACK))) {
+    // The slack only matters for dates the user has moved.
+    const slack = recsOf(recs, bill.id).some((r) => r.due && r.due !== r.nominal) ? SLACK : 0;
+    for (const { nominal, term } of nominals(bill, addDays(from, -slack), addDays(to, slack))) {
       used.add(nominal);
       const rec = mine.get(nominal) ?? null;
       if (bill.paused && !rec?.status) continue;
@@ -92,7 +105,8 @@ export function occurrences(bills: Bill[], recs: RecMap, from: ISO, to: ISO, tod
     }
     // Paid history survives even when the schedule that produced it is gone.
     for (const rec of mine.values()) {
-      if (!used.has(rec.nominal) && rec.status) {
+      const due = rec.due || rec.nominal;
+      if (!used.has(rec.nominal) && rec.status && due >= from && due <= to) {
         out.push(build(bill, rec.nominal, rec.amount ?? currentTerm(bill, rec.nominal).amount, rec, today, soonDays));
       }
     }
@@ -123,9 +137,7 @@ export function toAutoSettle(bills: Bill[], recs: RecMap, today: ISO): Occ[] {
 
 export function lastHandled(bill: Bill, recs: RecMap): ISO | null {
   let last: ISO | null = null;
-  for (const r of recs.values()) {
-    if (r.billId === bill.id && r.status && !r.deletedAt && (!last || r.nominal > last)) last = r.nominal;
-  }
+  for (const r of recsOf(recs, bill.id)) if (r.status && (!last || r.nominal > last)) last = r.nominal;
   return last;
 }
 

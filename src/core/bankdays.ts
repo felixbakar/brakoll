@@ -41,8 +41,11 @@ export function bankHolidays(year: number): Map<ISO, string> {
 export function holidayName(iso: ISO): string | null {
   return bankHolidays(Number(iso.slice(0, 4))).get(iso) ?? null;
 }
+const known = new Map<ISO, boolean>();
 export function isBankDay(iso: ISO): boolean {
-  return weekday(iso) <= 5 && !holidayName(iso);
+  let v = known.get(iso);
+  if (v === undefined) { v = weekday(iso) <= 5 && !holidayName(iso); known.set(iso, v); }
+  return v;
 }
 /** The day itself when it is a bank day, otherwise the next one. */
 export function bankDayOnOrAfter(iso: ISO): ISO {

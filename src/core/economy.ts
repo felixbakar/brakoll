@@ -1,5 +1,5 @@
 import { addDays, addMonthKey, diffDays, type ISO, type MonthKey } from './dates.ts';
-import { currentTerm, occurrences, overdue, yearlyCost, type Occ, type RecMap } from './bills.ts';
+import { currentTerm, occurrences, overdue, recsOf, yearlyCost, type Occ, type RecMap } from './bills.ts';
 import { categoryOf } from './categories.ts';
 import { shareOf, type Ore } from './money.ts';
 import { periodOf, periodRange } from './period.ts';
@@ -130,8 +130,8 @@ export function byCategory(d: Data, recs: RecMap, from: ISO, to: ISO, today: ISO
 /** Paid amounts over time, used to spot price rises. */
 export function priceHistory(bill: Bill, recs: RecMap): { date: ISO; amount: Ore }[] {
   const out: { date: ISO; amount: Ore }[] = [];
-  for (const r of recs.values()) {
-    if (r.billId === bill.id && r.status === 'paid' && !r.deletedAt && r.amount) out.push({ date: r.due || r.nominal, amount: r.amount });
+  for (const r of recsOf(recs, bill.id)) {
+    if (r.status === 'paid' && r.amount) out.push({ date: r.due || r.nominal, amount: r.amount });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }

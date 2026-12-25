@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { isAutomatic, lastHandled, nextOpen } from '../core/bills.ts';
 import { allCategories, guessCategory, INCOME_IDS } from '../core/categories.ts';
 import { addDays, formatDate, isISO, isLastOfMonth } from '../core/dates.ts';
@@ -45,12 +45,13 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
   const touched = useRef(false);
   const pickedCategory = useRef(!!bill || !!draft?.category);
 
-  useEffect(() => {
+  const rename = (v: string) => {
+    setName(v);
     if (pickedCategory.current || income) return;
-    const g = guessCategory(name);
+    const g = guessCategory(v);
     setCategory(g?.category ?? '');
     if (g?.category === 'streaming') setSubscription(true);
-  }, [name]);
+  };
 
   const [unit, every] = [rule.split(':')[0] as Unit, Number(rule.split(':')[1])];
   const rules = RULES.some(([v]) => v === rule) ? RULES : [...RULES, [rule, describeRule(unit, every)] as [string, string]];
@@ -95,7 +96,7 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
   return (
     <Sheet title={bill ? `Ändra ${bill.name}` : income ? 'Ny inkomst' : 'Ny räkning'} dirty={() => touched.current} footer={<Button kind="main" full onClick={submit}>{bill ? 'Spara' : income ? 'Lägg till inkomst' : 'Lägg till räkning'}</Button>}>
       {!bill && !income && !draft && <button type="button" className="tip" onClick={() => { closeSheet(); openSheet(<PasteSheet />); }}><Icon name="paste" /><span>Har du fakturan framför dig? <b>Klistra in den i stället</b></span></button>}
-      <TextField label="Namn" value={name} onChange={track(setName)} error={show('name')} placeholder={income ? 'Lön' : 'Hyra, el, mobil …'} />
+      <TextField label="Namn" value={name} onChange={track(rename)} error={show('name')} placeholder={income ? 'Lön' : 'Hyra, el, mobil …'} />
       <AmountField label="Belopp" value={amount.text} onChange={track(amount.setText)} error={show('amount') ?? (amount.text && amount.value === null ? errors.amount : null)} hint={priceChanged && handled ? `Gäller från ${isISO(due) ? formatDate(due, today) : 'nästa förfallodag'}. Det du redan har betalat ändras inte.` : undefined} />
       <DateField label={bill || unit === 'once' ? (income ? 'Nästa betalningsdag' : 'Nästa förfallodag') : income ? 'Första betalningsdag' : 'Första förfallodag'} value={due} onChange={track(setDue)} error={show('due')} />
       <SelectField label="Upprepas" value={rule} onChange={track(setRule)} options={rules} />
