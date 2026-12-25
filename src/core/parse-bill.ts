@@ -1,4 +1,4 @@
-import { addMonths, isISO, make, daysInMonth, parts, type ISO } from './dates.ts';
+import { addMonths, isISO, make, daysInMonth, nextWithDay, parts, type ISO } from './dates.ts';
 import { parseAmount, type Ore } from './money.ts';
 import { luhnValid, readGiro } from './ocr.ts';
 import { guessCategory } from './categories.ts';
@@ -55,7 +55,25 @@ export function findDates(text: string, today: ISO): Hit<ISO>[] {
   each(/(?<!\d)(2\d)-(\d{2})-(\d{2})(?!\d)/g, (m) => make(2000 + +m[1], +m[2], +m[3]));
   each(/(?<![\d])(20[2-4]\d)(0[1-9]|1[0-2])([0-2]\d|3[01])(?!\d)/g, (m) => make(+m[1], +m[2], +m[3]));
   each(/(?<![\d/.,-])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (m) => resolveYear(+m[2], +m[1], today));
+  // "den 27" alone means the next 27th.
+  each(/(?<![a-zåäö])den\s+(\d{1,2})(?::?[ea])?(?![\d/.:-])(?!\s*(?:jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec))/gi, (m) => (+m[1] >= 1 && +m[1] <= 31 ? nextWithDay(+m[1], today) : null));
   return out.sort((a, b) => a.at - b.at);
+}
+
+/** Invoices often print a row of headings with the values on the row below. */
+function readTable(text: string, today: ISO): { due: ISO | null; amount: Hit<Ore> | null } {
+  const lines = text.split('\n');
+  let at = 0;
+  for (let i = 0; i + 1 < lines.length; at += lines[i].length + 1, i++) {
+    const head = lines[i].toLowerCase(), row = lines[i + 1];
+    if (/\d/.test(head) || !DUE_WORDS.test(head) || !SUM_WORDS.test(head)) continue;
+    const start = at + lines[i].length + 1, dates = findDates(row, today);
+    if (!dates.length) continue;
+    const sums = [...row.matchAll(/(?<![\d.,-])\d{1,3}(?:[ \u00a0.]?\d{3})*[.,]\d{2}(?![\d-])/g)].filter((m) => !dates.some((d) => m.index < d.end && m.index + m[0].length > d.at));
+    const last = sums[sums.length - 1], value = last ? parseAmount(last[0]) : null;
+    return { due: dates.reduce((a, d) => (d.value > a ? d.value : a), dates[0].value), amount: value ? { value, at: start + last.index, end: start + last.index + last[0].length } : null };
+  }
+  return { due: null, amount: null };
 }
 
 const AMOUNT_RE = /(?<![\d.,-])(\d{1,3}(?:[ \u00a0.]\d{3})+(?:[.,:]\d{2})?|\d{1,7}(?:[.,:]\d{2})?)(?:\s*(kr|sek|kronor|:-))?(?![\d-])/gi;
@@ -75,7 +93,11 @@ function distanceAfter(text: string, at: number, keyword: RegExp, reach = 60): n
 
 const DUE_WORDS = /förfallodatum|förfallodag|förfaller|oss tillhanda(?: senast)?|betala(?:s)? senast|sista betalningsdag|sista betaldag|betalas? före|dras den/;
 const SUM_WORDS = /att betala|summa(?: att betala)?|totalt|total|belopp(?: att betala)?|slutsumma|månadskostnad|pris/;
+const ID_WORDS = /(?:faktura|kund|avtals|kontrakts|order|medlems|ärende|anläggnings)(?:nummer|nr|id)?/;
 const OCR_WORDS = /ocr(?:[- ]?(?:nummer|nr|referens))?|betalningsreferens|referens(?:nummer|nr)?|meddelande|fakturanummer|fakturanr|faktura nr/;
+
+/** Headings that come before the sender's name. */
+const NOT_A_NAME = /^(påminnelse|betalningspåminnelse|inkassokrav|faktura[a-zåäö]*|förfall[a-zåäö]*|kund(?:nummer|nr)|period|moms|totalt|hyresavi|avi|räkning|kvitto|till|från|betalningsavsändare|betalningsmottagare|mottagare|avsändare|hej)\b/i;
 
 function parseRule(text: string): { unit: Unit; every: number } | null {
   const t = text.toLowerCase();
@@ -140,7 +162,8 @@ export function parseBill(raw: string, today: ISO): ParsedBill {
   const byWord = scoredDates.filter((d) => d.dist < Infinity).sort((a, b) => a.dist - b.dist)[0];
   // Without a keyword the last date on an invoice is nearly always the due date.
   const fallback = [...dates].sort((a, b) => b.value.localeCompare(a.value))[0];
-  result.due = byWord?.value ?? fallback?.value ?? null;
+  const table = readTable(text, today);
+  result.due = table.due ?? byWord?.value ?? fallback?.value ?? null;
   blocks.push(...dates);
 
   if (!result.giro) {
@@ -186,9 +209,12 @@ export function parseBill(raw: string, today: ISO): ParsedBill {
     if (near < Infinity) score += 60 - near;
     if (m[2]) score += 30;
     if (/[.,:]\d{2}$/.test(m[1])) score += 15;
+    if (distanceAfter(text, at, ID_WORDS, 25) < 12) score -= 70;
+    if (m[1].length >= 6 && /^\d+$/.test(m[1])) score -= 25;
     if (/^\s*(kwh|%|st\b|öre|dagar|gb|mbit)/i.test(text.slice(end, end + 8))) score -= 80;
     amounts.push({ v, score, at, end });
   }
+  if (table.amount) amounts.push({ v: table.amount.value, score: 1000, at: table.amount.at, end: table.amount.end });
   amounts.sort((a, b) => b.score - a.score || b.v - a.v);
   if (result.amount === null && amounts[0] && amounts[0].score > -20) { result.amount = amounts[0].v; }
   if (amounts[0]) blocks.push(amounts[0]);
@@ -202,9 +228,9 @@ export function parseBill(raw: string, today: ISO): ParsedBill {
     // A short note names the bill itself: whatever is left when the rest is removed.
     const rest = blankOut(text, blocks).split('\n')
       .map((l) => l.replace(/varannan månad|varje månad|per månad|varje kvartal|kvartal|varje halvår|halvår|varje år|per år|varannan vecka|varje vecka|\/mån|månadsvis/gi, ' ')
-        .replace(/\b(kr|sek|kronor|den|betala|senast|förfaller|ocr|bg|pg|bankgiro|plusgiro|autogiro|faktura|att|summa|belopp)\b/gi, ' ')
+        .replace(/\b(kr|sek|kronor|den|sista|betala|senast|förfaller|ocr|bg|pg|bankgiro|plusgiro|autogiro|faktura|att|summa|belopp)\b/gi, ' ')
         .replace(/[#>:;|]/g, ' ').replace(/\s+/g, ' ').trim())
-      .find((l) => /[a-zåäö]{2,}/i.test(l));
+      .find((l) => /[a-zåäö]{2,}/i.test(l) && !NOT_A_NAME.test(l) && !/\d{4,}/.test(l));
     if (rest && rest.length <= 40) result.name = rest.replace(/[,.\-\s]+$/, '').replace(/^./, (c) => c.toUpperCase());
   }
   return finish(result);

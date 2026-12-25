@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 1.7.1 – 2026-12-25
+
+- Pasted invoices: reads headings with the values on the row below, ignores invoice and customer numbers as amounts, understands "den 27", and no longer takes words such as "Påminnelse" for the sender. Twelve invoice layouts are now permanent tests.
+
 ## 1.7.0 – 2026-12-25
 
 - Subscriptions: tick what you could do without and see what it saves per year.

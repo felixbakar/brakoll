@@ -163,3 +163,23 @@ test('bills travel in a link and the share is turned around', async () => {
   assert.deepEqual([got.name, got.share, got.shareWith, got.giro, got.note, got.terms[0].start, got.terms[0].amount], ['Hyra åäö', 40, '', '5050-1055', '', '2026-12-31', 100_00]);
   assert.equal(await unpackBills(code.slice(0, -12)), null); assert.equal(await unpackBills('A'.repeat(40)), null); assert.equal(findCode('hyra 100 kr'), null);
 });
+
+const OCR = '555123400989'.slice(0, 11) + [...'0123456789'].find((d) => luhnValid('55512340098' + d));
+const INVOICES: [string, string, Partial<ReturnType<typeof parseBill>>][] = [
+  ['energy', `Vattenfall Kundservice AB\n162 87 Stockholm\nKundnummer 88776655\nFakturanr 7001234567\nFakturadatum 2026-12-10\nPeriod 2026-11-01 - 2026-11-30\nFörbrukning 1 245 kWh\nElenergi 1 102,33\nMoms 25% 275,58\nSumma att betala 1 377,91 kr\nFörfallodag 2026-12-31\nBankgiro 5050-1055\nOCR ${OCR}`, { name: 'Vattenfall', amount: 137791, due: '2026-12-31', ocr: OCR, giro: '5050-1055' }],
+  ['values before labels', `Tele2 Sverige AB\n399,00 kr\nAtt betala\n2027-01-04\nFörfallodatum\nBG 5050-1055\nReferens: ${OCR}`, { name: 'Tele2', amount: 39900, due: '2027-01-04', ocr: OCR }],
+  ['short date and plusgiro', `Hyresavi januari 2027\nKarlstads Bostads AB\nHyra 6 450:-\nBredband 0,00\nATT BETALA 6 450 kr senast 31/12\nPG 90 20 03-3\nOCR: ${OCR}`, { name: 'Karlstads Bostads AB', amount: 645000, due: '2026-12-31', giro: '90 20 03-3' }],
+  ['rounding', `Ellevio\nNätavgift 312,44\nÖresavrundning -0,44\nAtt betala SEK 312,00\nOss tillhanda 2027-01-15\nBankgironr 5050-1055 OCR-nr ${OCR}`, { amount: 31200, due: '2027-01-15', ocr: OCR }],
+  ['a message', `Hej Felix! Din faktura från Hallon är klar. Belopp: 129 kr. Betalas senast den 28 december 2026. Använd OCR ${OCR} till bankgiro 5050-1055. Frågor? Ring 0771-22 33 44.`, { name: 'Hallon', amount: 12900, due: '2026-12-28', ocr: OCR }],
+  ['only the slip', `Till bankgiro 5050-1055\nBetalningsavsändare\nFelix\n# ${OCR} # 215 50 8 > 50501055#41#`, { amount: 21550, ocr: OCR, giro: '5050-1055' }],
+  ['a reminder', `PÅMINNELSE\nTandläkarhuset\nUrsprungligt belopp 850,00\nPåminnelseavgift 60,00\nTotalt att betala 910,00\nNy förfallodag 2027-01-07\nBankgiro 5050-1055\nOCR ${OCR}`, { name: 'Tandläkarhuset', amount: 91000, due: '2027-01-07' }],
+  ['headings above values', `Bixia\nFakturanummer Fakturadatum Förfallodatum Att betala\n123456 2026-12-15 2027-01-14 249,00\nBankgiro 5050-1055 OCR ${OCR}`, { name: 'Bixia', amount: 24900, due: '2027-01-14', ocr: OCR }],
+  ['a day only', 'gym 349 den 27 varje månad', { name: 'Gym', amount: 34900, due: '2026-12-27', unit: 'month' }],
+  ['a word before the date', 'Elräkning 1249,50 sista 2027-01-30', { name: 'Elräkning', amount: 124950, due: '2027-01-30' }],
+  ['organisation number', `If Skadeförsäkring\nOrg nr 516401-8102\nPremie per år 1 890 kr\nFörfaller 2027-01-28\nBankgiro 5050-1055\nOCR-nummer:\n${OCR}`, { name: 'If', amount: 189000, due: '2027-01-28', ocr: OCR, every: 12 }],
+  ['Swish number', 'Friskis&Svettis\nSwish 123 456 78 90\nAtt betala: 2 295,00\nSenast 2027-01-10', { name: 'Friskis&Svettis', amount: 229500, due: '2027-01-10' }],
+];
+for (const [name, text, want] of INVOICES) test(`invoice text: ${name}`, () => {
+  const got = parseBill(text, T);
+  for (const [k, v] of Object.entries(want)) assert.equal(got[k as keyof typeof got], v, k);
+});
