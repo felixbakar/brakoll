@@ -7,10 +7,11 @@ import { periodOf } from '../core/period.ts';
 import { demoData } from '../data/demo.ts';
 import { enterDemo, useApp } from '../data/store.ts';
 import { BillForm, PasteSheet } from './bill-form.tsx';
+import { ScanSheet } from './scan.tsx';
 import { ForecastChart } from './charts.tsx';
 import { ImportSheet } from './import.tsx';
 import { RestoreSheet, backupAge } from './backup.tsx';
-import { OccList, OccSheet, sumOf, whenText } from './occ.tsx';
+import { OccList, OccSheet, PayRound, sumOf, whenText } from './occ.tsx';
 import { Button, cx, IconButton, Page, Section } from './parts.tsx';
 import { go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
@@ -88,7 +89,7 @@ export function HomePage() {
 
       {late.length > 0 && <Section title={late.length === 1 ? 'Försenad räkning' : `${late.length} försenade räkningar`} aside={formatKr(sumOf(late))} tone="bad"><OccList list={late} /></Section>}
 
-      {act.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(act))}><OccList list={act} /></Section>}
+      {act.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(act))}><OccList list={act} />{act.length + late.length > 1 && <Button full icon="right" onClick={() => openSheet(<PayRound list={[...late, ...act]} />)}>Betala {act.length + late.length} räkningar i tur och ordning</Button>}</Section>}
       {later.length > 0 && <Section title="Härnäst" aside={relative(later[0].payBy, today)}><OccList list={later} /></Section>}
       {auto.length > 0 && <Section title="Dras av sig själv" aside={formatKr(sumOf(auto))}><OccList list={auto} /></Section>}
 
@@ -124,6 +125,7 @@ function Welcome() {
           <p className="hero-sub">Sedan ser du varje månad vad som är betalt, vad som är kvar och när det ska betalas.</p>
           <div className="welcome-actions">
             <Button kind="main" full icon="plus" onClick={() => openSheet(<BillForm />)}>Lägg till räkning</Button>
+            <Button full icon="qr" onClick={() => openSheet(<ScanSheet />)}>Skanna QR-koden på fakturan</Button>
             <Button full icon="paste" onClick={() => openSheet(<PasteSheet />)}>Klistra in en faktura</Button>
             <Button full icon="upload" onClick={() => openSheet(<ImportSheet />)}>Läs in från banken</Button>
           </div>

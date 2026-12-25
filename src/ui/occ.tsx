@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { currentTerm, isAutomatic, type Occ } from '../core/bills.ts';
 import { holidayName } from '../core/bankdays.ts';
 import { formatDate, isISO, relative, weekday, type ISO } from '../core/dates.ts';
-import { formatKr, type Ore } from '../core/money.ts';
+import { formatKr, shareOf, type Ore } from '../core/money.ts';
 import { readGiro } from '../core/ocr.ts';
 import { describeRule } from '../core/recurrence.ts';
 import { occurrences } from '../core/bills.ts';
@@ -30,14 +30,17 @@ export function whenText(o: Occ, today: ISO): string {
   return `Betala senast ${relative(o.payBy, today) === 'i morgon' ? 'i morgon' : formatDate(o.payBy, today)}`;
 }
 
+const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+
 /** Why the day to act differs from the date on the invoice. */
 function shiftReason(o: Occ, today: ISO): string | null {
   if (o.payBy === o.due || o.status === 'overdue' || o.status === 'paid' || o.status === 'skipped') return null;
   const why = holidayName(o.due)?.toLowerCase() ?? (weekday(o.due) === 6 ? 'en lördag' : weekday(o.due) === 7 ? 'en söndag' : 'en bankfri dag');
-  if (o.payBy < today) return `${formatDate(o.due, today)} är ${why}, så betala helst i dag. Banken kan annars dra pengarna först nästa bankdag.`;
+  const Day = cap(formatDate(o.due, today));
+  if (o.payBy < today) return `${Day} är ${why}, så betala helst i dag. Banken kan annars dra pengarna först nästa bankdag.`;
   return o.payBy < o.due
-    ? `${formatDate(o.due, today)} är ${why}. ${o.bill.kind === 'income' ? 'Pengarna brukar komma' : 'Betala'} ${formatDate(o.payBy, today)} så är du säker.`
-    : `${formatDate(o.due, today)} är ${why}, så pengarna dras ${formatDate(o.payBy, today)}.`;
+    ? `${Day} är ${why}. ${o.bill.kind === 'income' ? 'Pengarna brukar komma' : 'Betala'} ${formatDate(o.payBy, today)} så är du säker.`
+    : `${Day} är ${why}, så pengarna dras ${formatDate(o.payBy, today)}.`;
 }
 
 export function togglePaid(o: Occ) {
@@ -110,6 +113,25 @@ function SlipCell({ label, value, copy, raw, wide }: { label: string; value: Rea
     : <div className={cx('cell', wide && 'cell-wide')}>{inner}</div>;
 }
 
+function SlipFields({ o: given, amount, children }: { o: Occ; amount?: Ore; children?: ReactNode }) {
+  const o = amount === undefined ? given : { ...given, amount, mine: shareOf(amount, given.bill.share) };
+  const { today } = useApp();
+  const b = o.bill, paid = o.status === 'paid', income = b.kind === 'income';
+  const giro = b.giro ? readGiro(b.giro) : null;
+  const term = currentTerm(b, o.nominal);
+  return (
+    <div className="slip slip-form">
+      <SlipCell label="Belopp" value={formatKr(o.amount)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income} wide />
+      <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
+      <SlipCell label={income ? 'Sort' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : METHOD_NAMES[b.method]} />
+      {b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy wide />}
+      {b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy wide />}
+      {b.share < 100 && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} wide />}
+      {children}
+    </div>
+  );
+}
+
 /** Finds the same due date again after every change, so the open slip is always current. */
 export function useOcc(id: string, due: ISO): Occ | null {
   const s = useApp();
@@ -126,23 +148,15 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
   const o = useOcc(id, due);
   if (!o) return <Sheet title="Räkning"><p className="sheet-text">Räkningen finns inte längre.</p></Sheet>;
   const b = o.bill, paid = o.status === 'paid', income = b.kind === 'income';
-  const giro = b.giro ? readGiro(b.giro) : null;
-  const term = currentTerm(b, o.nominal);
   const reason = shiftReason(o, today);
   return (
     <Sheet title={b.name} className="sheet-slip" footer={
       paid ? <><Button icon="edit" onClick={() => openSheet(<EditOccSheet occ={o} />)}>Ändra</Button><Button onClick={() => void unpay(o)}>{income ? 'Inte mottagen' : 'Inte betald'}</Button></>
         : o.status === 'skipped' ? <Button kind="main" full onClick={() => void unpay(o)}>Ta tillbaka</Button>
           : <Button kind="paid" full icon="check" onClick={() => togglePaid(o)}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
-      <div className={cx('slip', 'slip-form')}>
-        <SlipCell label="Belopp" value={formatKr(o.amount)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income} wide />
-        <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
-        <SlipCell label={income ? 'Sort' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : METHOD_NAMES[b.method]} />
-        {b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy wide />}
-        {b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy wide />}
-        {b.share < 100 && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} wide />}
+      <SlipFields o={o}>
         {paid && <div key={o.rec?.paidOn} className="stamp" aria-label={`${income ? 'Mottagen' : 'Betald'} ${formatDate(o.rec?.paidOn ?? o.due, today)}`}><b>{income ? 'Mottagen' : 'Betald'}</b><span>{formatDate(o.rec?.paidOn ?? o.due, today)}</span></div>}
-      </div>
+      </SlipFields>
       {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
       {(o.rec?.note || b.note) && <p className="note"><Icon name="note" size={18} />{o.rec?.note || b.note}</p>}
       <Photos occ={o} />
@@ -196,6 +210,41 @@ function PhotoSheet({ occ, id }: { occ: Occ; id: string }) {
   }, [id]);
   const drop = () => { closeSheet(); void editOcc(occ, { files: (getState().recs.get(occ.id)?.files ?? []).filter((x) => x !== id) }, 'Bilden är borttagen'); };
   return <Sheet title={occ.bill.name} footer={<Button kind="bad" icon="trash" onClick={drop}>Ta bort bilden</Button>}>{url && <img className="photo-full" src={url} alt={`Bild till ${occ.bill.name}`} />}</Sheet>;
+}
+
+/**
+ * One bill at a time: copy to the bank app, come back, tick off, next. The list is fixed when
+ * the round starts, so nothing jumps around while paying.
+ */
+export function PayRound({ list }: { list: Occ[] }) {
+  const [at, setAt] = useState(0);
+  const [paid, setPaid] = useState<Ore[]>([]);
+  if (at >= list.length) return (
+    <Sheet title="Rundan är klar" className="sheet-small" footer={<Button kind="main" full onClick={closeSheet}>Stäng</Button>}>
+      <div className="round-done"><div className="stamp"><b>Betalt</b><span>{paid.length} av {list.length}</span></div></div>
+      <p className="sheet-text">{paid.length ? <>Du betalade {paid.length} {paid.length === 1 ? 'räkning' : 'räkningar'} på <b className="num">{formatKr(paid.reduce((a, b) => a + b, 0))}</b>.</> : 'Inget bockades av den här gången.'}{paid.length < list.length && ' Resten ligger kvar under Räkningar.'}</p>
+    </Sheet>
+  );
+  return <RoundStep key={list[at].id} id={list[at].id} due={list[at].due} at={at} count={list.length} onNext={(sum) => { if (sum !== null) setPaid([...paid, sum]); setAt(at + 1); }} />;
+}
+
+function RoundStep({ id, due, at, count, onNext }: { id: string; due: ISO; at: number; count: number; onNext: (sum: Ore | null) => void }) {
+  const o = useOcc(id, due);
+  const { today } = useApp();
+  const a = useAmount(o?.amount);
+  if (!o) return <Sheet title="Räkningen finns inte längre" footer={<Button kind="main" full onClick={() => onNext(null)}>Nästa</Button>}><p className="sheet-text">Den har tagits bort.</p></Sheet>;
+  const ask = o.bill.variable && o.rec?.amount == null, reason = shiftReason(o, today);
+  const amount = ask ? a.value : o.amount;
+  return (
+    <Sheet title={o.bill.name} className="sheet-slip" footer={<><Button onClick={() => onNext(null)}>Hoppa till nästa</Button><Button kind="paid" icon="check" disabled={amount === null || amount < 0} onClick={() => { void pay(o, { amount: amount! }); onNext(amount); }}>Betald</Button></>}>
+      <p className="round-count" aria-live="polite">Räkning {at + 1} av {count}</p>
+      <div className="round-bar" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i < at ? 'on' : i === at ? 'now' : ''} />)}</div>
+      {ask && <AmountField label="Vad står det på fakturan?" value={a.text} onChange={a.setText} />}
+      <SlipFields o={o} amount={amount ?? undefined} />
+      {!o.bill.giro && !o.bill.ocr && o.bill.method === 'manual' && <p className="aside-line">Lägg in bankgiro och OCR på räkningen, så kan du kopiera dem härifrån nästa gång.</p>}
+      {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
+    </Sheet>
+  );
 }
 
 export function OccList({ list, showDate }: { list: Occ[]; showDate?: boolean }) {

@@ -102,6 +102,41 @@ export const tests = [
     await has(sheet(page), 'Bankgiro 5050-1055');
   }],
 
+  ['a photo of an invoice QR code fills in everything', async ({ page, url }) => {
+    await page.goto(url);
+    await page.getByRole('button', { name: /Skanna QR-koden/ }).click();
+    const c = page.waitForEvent('filechooser');
+    await sheet(page).getByRole('button', { name: 'Välj bild' }).click();
+    await (await c).setFiles(new URL('./receipt.jpg', import.meta.url).pathname);
+    await has(sheet(page), 'Hittade ingen QR-kod');
+    const d = page.waitForEvent('filechooser');
+    await sheet(page).getByRole('button', { name: 'Välj bild' }).click();
+    await (await d).setFiles(new URL('./invoice-qr.jpg', import.meta.url).pathname);
+    await has(sheet(page), 'Ny räkning');
+    assert.equal(await sheet(page).getByLabel('Namn').inputValue(), 'Karlstads Energi AB');
+    assert.equal(await sheet(page).getByLabel('Belopp', { exact: true }).inputValue(), '749,50');
+    assert.equal(await sheet(page).getByLabel('OCR eller referens').inputValue(), '1234567897');
+  }],
+
+  ['the payment round takes the bills one by one', async ({ page, url }) => {
+    await demo(page, url);
+    await page.getByRole('button', { name: /i tur och ordning/ }).click();
+    await has(sheet(page), 'Räkning 1 av 4'); await has(sheet(page), 'Tandläkare');
+    await sheet(page).getByRole('button', { name: 'Betald' }).click();
+    await has(sheet(page), 'Elhandel');
+    await sheet(page).getByLabel('Vad står det på fakturan?').fill('700');
+    await has(sheet(page).locator('.slip'), 'Belopp 700 kr');
+    await sheet(page).getByRole('button', { name: 'Betald' }).click();
+    await has(sheet(page), 'Hyra');
+    await sheet(page).getByRole('button', { name: 'Hoppa till nästa' }).click();
+    await has(sheet(page), 'Bredband');
+    await sheet(page).getByRole('button', { name: 'Betald' }).click();
+    await has(sheet(page), 'Du betalade 3 räkningar på 2 249 kr');
+    await sheet(page).getByRole('button', { name: 'Stäng' }).last().click();
+    await has(page.locator('main'), 'Hyra');
+    await has(page.locator('.hero'), '7 av 9 betalda');
+  }],
+
   ['the form explains what is missing and never loses text by accident', async ({ page, url }) => {
     await page.goto(url);
     await add(page, 'Räkning');
@@ -326,7 +361,7 @@ export const tests = [
 
   ['reloading any page works and unknown addresses lead home', async ({ page, url }) => {
     await demo(page, url);
-    for (const r of ['rakningar', 'rakning/hyra', 'analys', 'mer/budget', 'mer/installningar']) { await go(page, r); await page.reload(); assert.ok(await page.locator('main h1').first().isVisible(), r); }
+    for (const r of ['rakningar', 'rakning/hyra', 'analys', 'mer/budget', 'mer/installningar']) { await go(page, r); await page.reload(); await page.locator('main h1').first().waitFor({ timeout: 5000 }); }
     await go(page, 'finns-inte'); await has(page.locator('main'), 'Hit leder ingen väg');
     const res = await page.goto(url + 'nagot/annat');
     assert.equal(res.status(), 404);

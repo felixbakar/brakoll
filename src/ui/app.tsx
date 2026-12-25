@@ -15,6 +15,7 @@ import { LockGate } from './lock.tsx';
 import { BillAccountPage, BudgetPage, GoalsPage, LoansPage, MorePage, RemindersPage, SharedPage, SubsPage, TrashPage } from './more.tsx';
 import { Button, Empty, LinkRow, Page, Sheet } from './parts.tsx';
 import { activate, useUpdate } from './pwa.ts';
+import { ScanSheet } from './scan.tsx';
 import { SettingsPage } from './settings.tsx';
 import { closeSheet, go, openSheet, useRoute, useSheets } from './shell.ts';
 import { TxnForm, TxnsPage } from './txn.tsx';
@@ -40,6 +41,7 @@ function AddSheet() {
     <Sheet title="Lägg till" className="sheet-small">
       <div className="links">
         <LinkRow icon="slip" title="Räkning" text="Hyra, el, abonnemang" onClick={pick(<BillForm />)} />
+        <LinkRow icon="qr" title="Skanna en faktura" text="QR-koden fyller i allt åt dig" onClick={pick(<ScanSheet />)} />
         <LinkRow icon="paste" title="Klistra in en faktura" text="Appen hittar belopp, datum och OCR" onClick={pick(<PasteSheet />)} />
         <LinkRow icon="wallet" title="Utgift" text="Något du har köpt" onClick={pick(<TxnForm />)} />
         <LinkRow icon="coins" title="Lön eller annan återkommande inkomst" onClick={pick(<BillForm kind="income" />)} />

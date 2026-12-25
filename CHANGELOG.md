@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 1.1.0 – 2026-12-25
+
+- Scan the QR code on an invoice with the camera or from a photo. The reader is part of the app (`src/core/qr.ts`) because Safari has none.
+- Payment round: overdue and current bills one at a time with giro, OCR and amount ready to copy.
+- Undo messages disappear when switching between the example and real data.
+
 ## 1.0.0 – 2026-12-25
 
 First version.

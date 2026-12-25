@@ -135,7 +135,7 @@ export function PasteSheet() {
   const fromClipboard = async () => { try { setText(await navigator.clipboard.readText()); } catch { /* the user said no; the field is still there */ } };
   return (
     <Sheet title="Klistra in en faktura" dirty={() => text.trim().length > 20} footer={<Button kind="main" full disabled={!p || !p.found.length} onClick={next}>Fortsätt</Button>}>
-      <p className="sheet-text">Ta en bild av fakturan, håll fingret på texten i bilden, välj Markera allt och Kopiera. Det går också att skriva kort, till exempel <b>hyra 6 450 kr 31 dec varje månad</b>.</p>
+      <p className="sheet-text">Tryck i rutan och välj Skanna text, eller kopiera texten från ett foto av fakturan. Det går också att skriva kort, till exempel <b>hyra 6 450 kr 31 dec varje månad</b>.</p>
       <Button icon="paste" onClick={() => void fromClipboard()}>Klistra in</Button>
       <AreaField label="Text från fakturan" value={text} onChange={setText} rows={5} />
       {p && (p.found.length

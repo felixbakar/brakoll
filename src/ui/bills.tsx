@@ -13,7 +13,7 @@ import { useApp } from '../data/store.ts';
 import { BillForm, PasteSheet } from './bill-form.tsx';
 import { PriceChart } from './charts.tsx';
 import { MonthNav } from './home.tsx';
-import { METHOD_NAMES, OccList, OccSheet, sumOf } from './occ.tsx';
+import { METHOD_NAMES, OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
 import { Button, CategoryIcon, Confirm, cx, Empty, IconButton, LinkRow, Page, Section, Segments, Sheet } from './parts.tsx';
 import { back, closeSheet, go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
@@ -53,6 +53,7 @@ function MonthList({ bills, incomes, total, left }: { bills: Occ[]; incomes: Occ
     {soon.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(soon))}><OccList list={soon} /></Section>}
     {up.length > 0 && <Section title="Senare" aside={formatKr(sumOf(up))}><OccList list={up} /></Section>}
     {auto.length > 0 && <Section title="Dras av sig själv" aside={formatKr(sumOf(auto))}><OccList list={auto} /></Section>}
+    {late.length + soon.length > 1 && <Button full icon="right" onClick={() => openSheet(<PayRound list={[...late, ...soon]} />)}>Betala {late.length + soon.length} i tur och ordning</Button>}
     {open.length > 1 && <Button full icon="check" onClick={() => openSheet(<Confirm title={`Markera ${open.length} räkningar som betalda?`} text={<>Totalt {formatKr(sumOf(open))}. Räkningar där beloppet varierar bockar du av en och en.</>} yes="Markera alla" onYes={() => void payMany(open)} />)}>Markera alla som betalda</Button>}
     {paid.length > 0 && <Section title="Betalda" aside={formatKr(sumOf(paid))}><OccList list={paid} /></Section>}
     {skipped.length > 0 && <Section title="Överhoppade"><OccList list={skipped} /></Section>}
