@@ -10,9 +10,10 @@ const visit = (name, dev, optional) => {
   const e = src[key];
   if (!e) { if (optional) { console.warn('missing optional', name); return; } throw new Error('missing ' + name); }
   if (out[key]) { if (!dev) delete out[key].dev; return; }
-  const { version, resolved, integrity, cpu, os, libc, bin, engines, license, hasInstallScript, dependencies, optionalDependencies } = e;
+  const { version, integrity, cpu, os, libc, bin, engines, license, hasInstallScript, dependencies, optionalDependencies } = e;
   if (!integrity) throw new Error('no integrity for ' + name);
-  out[key] = JSON.parse(JSON.stringify({ version, resolved: resolved ?? `https://registry.npmjs.org/${name}/-/${name.split('/').pop()}-${version}.tgz`, integrity, cpu, dev: dev || undefined, license, optional: optional || undefined, os, libc, hasInstallScript, dependencies, bin, engines, optionalDependencies }));
+  out[key] = JSON.parse(JSON.stringify({ version, // Always the public registry, wherever the source lock file was made.
+    resolved: `https://registry.npmjs.org/${name}/-/${name.split('/').pop()}-${version}.tgz`, integrity, cpu, dev: dev || undefined, license, optional: optional || undefined, os, libc, hasInstallScript, dependencies, bin, engines, optionalDependencies }));
   for (const d of Object.keys(dependencies ?? {})) visit(d, dev, optional);
   for (const d of Object.keys(optionalDependencies ?? {})) visit(d, dev, true);
 };
