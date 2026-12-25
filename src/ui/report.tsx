@@ -54,9 +54,9 @@ function Flow({ income, steps, over }: { income: Ore; steps: [string, Ore, strin
   const row = (name: string, v: Ore, from: Ore, color: string, sign = '') => <li key={name}><span>{name}</span><b className="num">{sign}{formatKrRounded(Math.abs(v))}</b><i><em style={{ marginLeft: pct(from), width: pct(Math.abs(v)), '--c': color }} /></i></li>;
   return (
     <ul className="flow">
-      {income > 0 && row('Kom in', income, 0, 'var(--good-2)')}
+      {income > 0 && row('Kom in', income, 0, 'var(--good)')}
       {steps.filter((s) => s[1] > 0).map(([name, v, color]) => { left -= v; return row(name, v, left, color, income ? '−' : ''); })}
-      {income > 0 && row(over < 0 ? 'Fattas' : 'Över', over, 0, over < 0 ? 'var(--red-fill)' : 'var(--good-2)')}
+      {income > 0 && row(over < 0 ? 'Fattas' : 'Över', over, 0, over < 0 ? 'var(--red-fill)' : 'var(--good)')}
     </ul>
   );
 }

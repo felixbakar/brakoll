@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 3.1.1 – 2026-12-25
+
+- Fixed: the bars for money in and money left were empty in the month report after the redesign. A new test stops colours that are used but no longer defined.
+
 ## 3.1.0 – 2026-12-25
 
 - The colours of the bills can be chosen in the settings: Klara, Pastell, Neon or Dova. A test makes sure that the text can be read on every colour.
