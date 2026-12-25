@@ -11,3 +11,4 @@ brakoll-*.json
 *.ics
 *.pdf
 !tests/**/invoice-*.pdf
+!tests/**/statement-*.pdf

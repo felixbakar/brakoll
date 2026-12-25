@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { parseBill } from '../core/parse-bill.ts';
 import { invoiceText, PdfError, readPdf } from '../core/pdf.ts';
+import { readStatement } from '../core/pdf-statement.ts';
 import { readQr, toGray } from '../core/qr.ts';
 import { getState } from '../data/store.ts';
 import { PasteSheet } from './bill-form.tsx';
+import { ImportSheet } from './import.tsx';
 import { openInvoice } from './invoice.tsx';
 import { Button, pickFile, Sheet } from './parts.tsx';
 import { closeSheet, openSheet } from './shell.ts';
@@ -83,7 +85,8 @@ export function ScanSheet() {
   const fromPdf = async (f: File) => {
     setMessage('Läser fakturan …');
     try {
-      const p = parseBill(invoiceText(await readPdf(new Uint8Array(await f.arrayBuffer()))), getState().today);
+      const pdf = await readPdf(new Uint8Array(await f.arrayBuffer())), p = parseBill(invoiceText(pdf), getState().today);
+      if (!p.ocr && !p.giro && readStatement(pdf).rows.length > 4) { done.current = true; closeSheet(); openSheet(<ImportSheet file={f} />); return; }
       if (p.amount === null && !p.ocr && !p.giro) { setMessage('Hittade inget att betala i filen. Är det rätt PDF?'); return; }
       done.current = true;
       closeSheet();

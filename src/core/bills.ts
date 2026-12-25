@@ -16,11 +16,15 @@ export interface Occ {
   payBy: ISO;
   amount: Ore;
   mine: Ore;
+  /** Still to pay: the amount minus what was paid in parts. Nothing when it is paid or skipped. */
+  left: Ore;
   /** The amount is a guess from earlier bills, not something on an invoice. */
   estimated: boolean;
   status: Status;
   rec: Rec | null;
 }
+
+export const partsSum = (rec: Pick<Rec, 'parts'> | null | undefined): Ore => (rec?.parts ?? []).reduce((a, p) => a + p.amount, 0);
 
 export type RecMap = Map<string, Rec>;
 
@@ -93,7 +97,8 @@ function build(bill: Bill, nominal: ISO, termAmount: Ore, rec: Rec | null, today
   else if (today > (isAutomatic(bill) ? (payBy > due ? payBy : due) : due)) status = 'overdue';
   else if (diffDays(today, payBy) <= soonDays) status = 'soon';
   else status = 'upcoming';
-  return { id: occId(bill.id, nominal), bill, nominal, due, payBy, amount, mine: bill.payer === 'other' ? amount : shareOf(amount, bill.share), estimated: guess !== null || !!rec?.approx, status, rec };
+  const left = status === 'paid' || status === 'skipped' ? 0 : Math.max(0, amount - partsSum(rec));
+  return { id: occId(bill.id, nominal), bill, nominal, due, payBy, amount, left, mine: bill.payer === 'other' ? amount : shareOf(amount, bill.share), estimated: guess !== null || !!rec?.approx, status, rec };
 }
 
 const grouped = new WeakMap<RecMap, Map<string, Rec[]>>();

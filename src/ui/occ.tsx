@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { currentTerm, isAutomatic, type Occ } from '../core/bills.ts';
+import { currentTerm, isAutomatic, partsSum, type Occ } from '../core/bills.ts';
 import { holidayName } from '../core/bankdays.ts';
 import { diffDays, formatDate, formatDateShort, isISO, relative, weekday, type ISO } from '../core/dates.ts';
 import { formatKr, shareOf, toInput, type Ore } from '../core/money.ts';
 import { readGiro } from '../core/ocr.ts';
 import { describeRule } from '../core/recurrence.ts';
 import { occurrences } from '../core/bills.ts';
-import { addPhoto, editOcc, pay, skip, unpay } from '../data/actions.ts';
+import { addPhoto, editOcc, pay, skip, unpay, payPart, removePart } from '../data/actions.ts';
 import type { Bill } from '../core/types.ts';
 import { getState, useApp } from '../data/store.ts';
 import { Photos } from './photos.tsx';
@@ -20,7 +20,9 @@ export const METHOD_NAMES = { manual: 'Betalar själv', efaktura: 'E-faktura', a
 export const otherName = (b: Bill) => b.shareWith || 'den andra';
 
 /** Guessed amounts always say so. */
-export const occKr = (o: Occ) => (o.estimated ? 'ca ' : '') + formatKr(o.amount);
+/** What is left to pay on an open bill, or what a paid one cost. */
+export const dueOf = (o: Occ): Ore => (o.status === 'paid' || o.status === 'skipped' ? o.amount : o.left);
+export const occKr = (o: Occ) => (o.estimated ? 'ca ' : '') + formatKr(dueOf(o));
 
 /** One short line that answers "when, and do I have to do something?" */
 export function whenText(o: Occ, today: ISO): string {
@@ -78,7 +80,7 @@ export function OccRow({ o, byDate }: { o: Occ; byDate?: boolean }) {
         <span className="occ-text"><b>{byDate ? cap(formatDate(o.due, today)) : o.bill.name}</b><small>{shortWhen(o, today)}</small></span>
         <span className="occ-sum">
           <b className="num">{income ? '+' : ''}{occKr(o)}</b>
-          {o.bill.payer === 'other' ? <small>till {otherName(o.bill)}</small> : o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
+          {o.left > 0 && o.left < o.amount ? <small className="num">kvar av {formatKr(o.amount)}</small> : o.bill.payer === 'other' ? <small>till {otherName(o.bill)}</small> : o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
         </span>
       </button>
       <button type="button" className="punch" aria-pressed={paid} aria-label={`${o.bill.name}${byDate ? ' ' + formatDate(o.due, today) : ''}, ${paid ? `${done}. Ångra` : `markera som ${done}`}`} onClick={() => togglePaid(o)}>
@@ -103,6 +105,18 @@ export function PaySheet({ occ }: { occ: Occ }) {
     <Sheet title={income ? 'Hur mycket kom in?' : occ.bill.payer === 'other' ? 'Vad blev din del?' : 'Vad blev beloppet?'} className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); void pay(occ, { amount: a.value!, on }); }}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
       <AmountField label={occ.bill.name} value={a.text} onChange={a.setText} big error={a.text && a.value === null ? 'Skriv ett belopp, till exempel 749,50' : null} hint={occ.estimated ? <Guess o={occ} onUse={a.setText} /> : undefined} />
       <DateField label={income ? 'Kom den' : 'Betald den'} value={on} onChange={setOn} />
+    </Sheet>
+  );
+}
+
+function PartSheet({ occ }: { occ: Occ }) {
+  const { today } = useApp();
+  const a = useAmount(null), [on, setOn] = useState<string>(today);
+  const ok = a.value !== null && a.value > 0 && isISO(on), rest = occ.left - (a.value ?? 0);
+  return (
+    <Sheet title="Betala en del" className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); void payPart(occ, a.value!, on); }}>{rest <= 0 && ok ? 'Betald helt' : 'Spara'}</Button>}>
+      <AmountField label="Hur mycket betalade du?" value={a.text} onChange={a.setText} big error={a.text && a.value === null ? 'Skriv ett belopp, till exempel 500' : null} hint={!ok ? `${formatKr(occ.left)} kvar att betala` : rest > 0 ? `Sedan är ${formatKr(rest)} kvar` : 'Då är hela räkningen betald'} />
+      <DateField label="Betalade den" value={on} onChange={setOn} />
     </Sheet>
   );
 }
@@ -143,17 +157,18 @@ function Pill({ o }: { o: Occ }) {
 }
 
 function SlipFields({ o: given, amount, children }: { o: Occ; amount?: Ore; children?: ReactNode }) {
-  const o = amount === undefined ? given : { ...given, amount, estimated: false, mine: given.bill.payer === 'other' ? amount : shareOf(amount, given.bill.share) };
+  const o = amount === undefined ? given : { ...given, amount, left: Math.max(0, amount - partsSum(given.rec)), estimated: false, mine: given.bill.payer === 'other' ? amount : shareOf(amount, given.bill.share) };
   const { today } = useApp();
-  const b = o.bill, paid = o.status === 'paid', income = b.kind === 'income';
+  const b = o.bill, paid = o.status === 'paid', income = b.kind === 'income', inParts = o.left > 0 && o.left < o.amount;
   const giro = b.giro ? readGiro(b.giro) : null;
   const term = currentTerm(b, o.nominal), other = b.payer === 'other';
   return (
     <div className="slip">
       <CategoryIcon id={b.category} big />
-      <SlipCell hero label={`${other ? 'Din del' : 'Belopp'}${o.estimated ? ', ungefär' : ''}`} value={occKr(o)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income && !o.estimated} />
+      <SlipCell hero label={`${inParts ? 'Kvar att betala' : other ? 'Din del' : 'Belopp'}${o.estimated ? ', ungefär' : ''}`} value={occKr(o)} raw={(dueOf(o) / 100).toFixed(dueOf(o) % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income && !o.estimated} />
       {children}
       <div className="slip-rows">
+      {inParts && <SlipCell label="Betalt hittills" value={`${formatKr(o.amount - o.left)} av ${formatKr(o.amount)}`} />}
       <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
       <SlipCell label={income ? 'Sort' : other ? 'Betalas till' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : other ? otherName(b) : METHOD_NAMES[b.method]} />
       {!other && b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy />}
@@ -191,9 +206,11 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
       {paid && o.estimated && <p className="note"><Icon name="info" size={18} />Beloppet är en gissning, eftersom räkningen varierar.</p>}
       {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
       {(o.rec?.note || b.note) && <p className="note"><Icon name="note" size={18} />{o.rec?.note || b.note}</p>}
+      {!!o.rec?.parts?.length && <ul className="occs parts">{o.rec.parts.map((p, i) => <li key={i} className="occ"><span className="occ-main"><span className="occ-text"><b className="num">{formatKr(p.amount)}</b><small>Betalt {formatDate(p.date, today)}</small></span></span><button type="button" className="iconbtn" aria-label={`Ta bort delbetalningen på ${formatKr(p.amount)}`} onClick={() => void removePart(o, i)}><Icon name="close" size={18} /></button></li>)}</ul>}
       <Photos ids={o.rec?.files ?? []} title={b.name} onRemove={(id) => void editOcc(o, { files: (getState().recs.get(o.id)?.files ?? []).filter((x) => x !== id) }, 'Bilden är borttagen')} />
       <div className="actions">
         {!income && <button type="button" onClick={() => pickFile('image/*,application/pdf', (f) => void addPhoto(o, f))}><Icon name="camera" />Lägg till bild</button>}
+        {!income && !paid && o.status !== 'skipped' && o.left > 0 && <button type="button" onClick={() => openSheet(<PartSheet occ={o} />)}><Icon name="wallet" />Betala en del</button>}
         {!paid && o.status !== 'skipped' && <button type="button" onClick={() => openSheet(<EditOccSheet occ={o} />)}><Icon name="edit" />Ändra bara den här</button>}
         {!paid && o.status !== 'skipped' && <button type="button" onClick={() => { closeSheet(); void skip(o); }}><Icon name="skip" />Hoppa över</button>}
         <button type="button" onClick={() => { closeAllSheets(); go('rakning/' + b.id); }}><Icon name="chart" />Priser och historik</button>
@@ -226,7 +243,7 @@ function RoundStep({ id, due, at, count, onNext }: { id: string; due: ISO; at: n
   const ask = o.bill.variable && o.rec?.amount == null, reason = shiftReason(o, today);
   const amount = ask ? a.value : o.amount;
   return (
-    <Sheet title={o.bill.name} className="sheet-slip" footer={<><Button onClick={() => onNext(null)}>Hoppa till nästa</Button><Button kind="paid" icon="check" disabled={amount === null || amount < 0} onClick={() => { void pay(o, { amount: amount! }); onNext(amount); }}>Betald</Button></>}>
+    <Sheet title={o.bill.name} className="sheet-slip" footer={<><Button onClick={() => onNext(null)}>Hoppa till nästa</Button><Button kind="paid" icon="check" disabled={amount === null || amount < 0} onClick={() => { void pay(o, { amount: amount! }); onNext(Math.max(0, amount! - partsSum(o.rec))); }}>Betald</Button></>}>
       <p className="round-count" aria-live="polite">Räkning {at + 1} av {count}</p>
       <div className="round-bar" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i < at ? 'on' : i === at ? 'now' : ''} />)}</div>
       {ask && <AmountField label={o.bill.payer === 'other' ? 'Vad blev din del?' : 'Vad står det på fakturan?'} value={a.text} onChange={a.setText} hint={o.estimated ? <Guess o={o} onUse={a.setText} /> : undefined} />}
@@ -241,4 +258,4 @@ export function OccList({ list, byDate }: { list: Occ[]; byDate?: boolean }) {
   return <ul className="occs">{list.map((o) => <OccRow key={o.id} o={o} byDate={byDate} />)}</ul>;
 }
 
-export const sumOf = (list: Occ[]): Ore => list.reduce((a, o) => a + o.amount, 0);
+export const sumOf = (list: Occ[]): Ore => list.reduce((a, o) => a + dueOf(o), 0);

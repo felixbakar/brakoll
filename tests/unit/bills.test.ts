@@ -5,6 +5,7 @@ import { bill, data, rec, recMap } from './helpers.ts';
 import { iOwe, balanceToday, billAccount, byCategory, forecast, insights, loanLeft, mineOf, monthTotals, openDebts, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
 import { balanceAfter, balanceNow, payoffPlan } from '../../src/core/loans.ts';
 import { toIcs } from '../../src/core/ics.ts';
+import { readRec } from '../../src/core/validate.ts';
 
 const T = '2026-12-25';
 const kr = (n: number) => n * 100;
@@ -244,4 +245,20 @@ test('a shared purchase counts my part and is owed until settled', () => {
   assert.equal(mineOf(mine as never), kr(150));
   assert.deepEqual(openDebts(d, recMap(), T).map((x) => [x.name, x.amount]).sort(), [['Pizza', kr(150)], ['Taxi', -kr(50)]]);
   assert.deepEqual(byCategory(d, recMap(), '2026-12-01', '2026-12-31', T), [{ id: 'mat', amount: kr(350), bills: 0 }]);
+});
+
+test('a bill paid in parts', () => {
+  const b = bill({ id: 'b', start: '2026-12-28', amount: kr(1000) }), part = (date: string, n: number) => ({ date, amount: kr(n) });
+  const d = data({ bills: [b], settings: { balance: { amount: kr(5000), date: '2026-12-01' } } });
+  const half = recMap(rec('b', '2026-12-28', { status: null, paidOn: null, amount: null, parts: [part('2026-12-10', 300), part('2026-12-20', 200)] } as never));
+  const o = occurrences([b], half, '2026-12-01', '2026-12-31', T)[0];
+  assert.deepEqual([o.status, o.amount, o.left], ['soon', kr(1000), kr(500)]);
+  const s = summarize(d, half, '2026-12', T); assert.deepEqual([s.billTotal, s.billPaid, s.billLeft, s.paidCount], [kr(1000), kr(500), kr(500), 0]);
+  assert.equal(balanceToday(d, half, T), kr(4500), 'only what has left the account');
+  assert.equal(forecast(d, half, T, 10)!.points.at(-1)!.balance, kr(4000));
+  const done = recMap(rec('b', '2026-12-28', { amount: kr(1000), paidOn: '2026-12-24', parts: [part('2026-12-10', 300), part('2026-12-20', 200)] } as never));
+  assert.equal(balanceToday(d, done, T), kr(4000), 'never counted twice'); assert.equal(occurrences([b], done, '2026-12-01', '2026-12-31', T)[0].left, 0);
+  assert.equal(balanceToday(data({ bills: [b], settings: { balance: { amount: kr(5000), date: '2026-12-15' } } }), done, T), kr(4300), 'a part from before the balance is in it already');
+  const bad = readRec({ id: 'b|2026-12-28', billId: 'b', nominal: '2026-12-28', parts: [{ date: 'x', amount: 5 }, { date: '2026-12-10', amount: -5 }, null, { date: '2026-12-10', amount: 500 }] })!;
+  assert.deepEqual(bad.parts, [{ date: '2026-12-10', amount: 500, hash: null }]); assert.deepEqual(readRec({ id: 'b|2026-12-28', billId: 'b', nominal: '2026-12-28' })!.parts, []);
 });

@@ -5,6 +5,7 @@ import { matchInvoice } from '../../src/core/match-invoice.ts';
 import { parseBill, type ParsedBill } from '../../src/core/parse-bill.ts';
 import { invoiceText, PdfError, readPdf, toLines } from '../../src/core/pdf.ts';
 import { md5 } from '../../src/core/pdf-crypt.ts';
+import { readStatement } from '../../src/core/pdf-statement.ts';
 import { bill, data, rec, recMap } from './helpers.ts';
 
 const T = '2026-12-25';
@@ -54,3 +55,13 @@ test('an invoice finds the bill it belongs to', () => {
   assert.equal(find({ name: 'Karlstads Energi', category: 'el' }, recMap(rec('el', '2026-12-27'))), null, 'already paid'); assert.equal(find({ name: 'Vattenfall', category: 'el' }, recMap(), [...bills, bill({ id: 'el2', name: 'Elnät', category: 'el', start: '2026-10-27' })]), null, 'two electricity bills: ask nothing');
   assert.equal(find({ name: 'Bergs Fastighets AB' }), null);
 });
+
+const ROWS = JSON.parse(readFileSync(new URL('./fixtures/statement-rows.json', import.meta.url), 'utf8')) as [string, string, number][];
+for (const name of ['newest-first', 'in-and-out', 'card', 'minus-last', 'no-year']) test(`PDF statement: ${name}`, async () => {
+  const { rows } = readStatement(await readPdf(new Uint8Array(readFileSync(new URL(`./fixtures/statement-${name}.pdf`, import.meta.url)))));
+  const want = ROWS.filter((r) => name !== 'card' || r[2] < 0);
+  assert.deepEqual(rows.map((r) => `${r.date} ${r.amount}`).sort(), want.map((r) => `${r[0]} ${r[2]}`).sort(), 'every row, no more and no less');
+  assert.ok(rows.every((r) => want.some((w) => w[0] === r.date && r.text.startsWith(w[1]))), 'with the right names');
+});
+
+test('an invoice is not mistaken for a statement', async () => { for (const n of ['chrome', 'libreoffice', 'wkhtml', 'reportlab', 'latex']) assert.ok(readStatement(await readPdf(file(n))).rows.length < 3, n); });

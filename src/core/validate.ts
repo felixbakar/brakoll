@@ -50,6 +50,7 @@ export function readRec(v: unknown): Rec | null {
     ...(r as object), ...base(r), billId: r.billId, nominal: r.nominal, status: r.status === 'paid' || r.status === 'skipped' ? r.status : null,
     paidOn: iso(r.paidOn), amount: typeof r.amount === 'number' ? int(r.amount, 0, 0) : null, due: iso(r.due), note: str(r.note), auto: bool(r.auto), approx: bool(r.approx), held: bool(r.held), settledOn: iso(r.settledOn),
     files: Array.isArray(r.files) ? r.files.filter(idOk) : [], txHash: typeof r.txHash === 'string' ? r.txHash : null,
+    parts: (Array.isArray(r.parts) ? r.parts : []).flatMap((x: unknown) => { const p = obj(x), amount = p ? int(p.amount, 0, 0) : 0; return p && isISO(p.date) && amount > 0 ? [{ ...(p as object), date: p.date, amount, hash: typeof p.hash === 'string' ? p.hash : null }] : []; }),
   };
 }
 

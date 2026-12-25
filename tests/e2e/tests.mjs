@@ -150,7 +150,7 @@ export const tests = [
     assert.equal(await sheet(page).getByLabel(/förfallodag/).inputValue(), '2026-12-28');
     await sheet(page).getByLabel('Upprepas').selectOption('month:1');
     await sheet(page).getByRole('button', { name: 'Lägg till räkning' }).click(); await page.waitForSelector('dialog', { state: 'detached' });
-    await row(page, 'Karlstads Energi').locator('.occ-main').click(); await sheet(page).locator('.photos .pdf').waitFor(); await page.keyboard.press('Escape');
+    await row(page, 'Karlstads Energi').locator('.occ-main').click(); await sheet(page).locator('.photos .pdf').click(); await has(sheet(page).locator('.paper'), 'Elförbrukning 412 kWh 329,60'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
     await pick('../unit/fixtures/invoice-aes256.pdf'); await has(sheet(page), 'Hör den till Karlstads Energi?');
     await sheet(page).getByRole('button', { name: 'Ja, fyll i' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
     assert.equal(await page.locator('main .occ', { hasText: 'Karlstads Energi' }).count(), 1);
@@ -163,6 +163,36 @@ export const tests = [
     const c = page.waitForEvent('filechooser'); await sheet(page).getByRole('button', { name: 'Bild eller PDF' }).click();
     await (await c).setFiles(new URL('./invoice-scanned.pdf', import.meta.url).pathname);
     await has(sheet(page), 'Ny räkning'); assert.equal(await sheet(page).getByLabel('Belopp', { exact: true }).inputValue(), '749,50');
+  }],
+
+  ['a statement as PDF never counts a ticked bill twice', async ({ page, url }) => {
+    await page.goto(url);
+    await add(page, 'Räkning'); const s = sheet(page);
+    await s.getByLabel('Namn').fill('Hyra'); await s.getByLabel('Belopp', { exact: true }).fill('1299'); await s.getByLabel(/förfallodag/).fill('2026-12-08');
+    await s.getByRole('button', { name: 'Lägg till räkning' }).click(); await page.waitForSelector('dialog', { state: 'detached' });
+    await go(page, 'rakningar'); await row(page, 'Hyra').locator('.punch').click(); await saved(page);
+    await add(page, 'Läs in från banken');
+    const c = page.waitForEvent('filechooser'); await sheet(page).getByRole('button', { name: 'Välj fil' }).click();
+    await (await c).setFiles(new URL('../unit/fixtures/statement-newest-first.pdf', import.meta.url).pathname);
+    await has(sheet(page), 'Stämmer det här?'); await has(sheet(page), 'Har du redan'); await has(sheet(page).locator('.occ-same'), 'Hyra');
+    await sheet(page).getByRole('button', { name: 'Läs in 84 rader' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
+    await add(page, 'Läs in från banken');
+    const d = page.waitForEvent('filechooser'); await sheet(page).getByRole('button', { name: 'Välj fil' }).click();
+    await (await d).setFiles(new URL('../unit/fixtures/statement-newest-first.pdf', import.meta.url).pathname);
+    await has(sheet(page), 'Allt i filen finns redan i appen');
+  }],
+
+  ['a bill can be paid in parts', async ({ page, url }) => {
+    await demo(page, url);
+    await row(page, 'Hyra').locator('.occ-main').click();
+    await sheet(page).getByRole('button', { name: 'Betala en del' }).click();
+    await sheet(page).getByLabel('Hur mycket betalade du?').fill('2000'); await has(sheet(page), 'Sedan är 4 450 kr kvar');
+    await sheet(page).getByRole('button', { name: 'Spara' }).click();
+    await has(sheet(page), 'Kvar att betala'); await has(sheet(page).locator('.cell-hero'), '4 450 kr'); await has(sheet(page), '2 000 kr av 6 450 kr');
+    await page.keyboard.press('Escape'); await has(row(page, 'Hyra'), 'kvar av 6 450 kr'); assert.equal(await page.locator('.ring .ring-paid').count(), 1);
+    await row(page, 'Hyra').locator('.occ-main').click(); await sheet(page).getByRole('button', { name: 'Betala en del' }).click();
+    await sheet(page).getByLabel('Hur mycket betalade du?').fill('4450'); await has(sheet(page), 'Då är hela räkningen betald');
+    await sheet(page).getByRole('button', { name: 'Betald helt' }).click(); await has(sheet(page).locator('.pill'), 'Betald'); await has(sheet(page).locator('.cell-hero'), '6 450 kr');
   }],
 
   ['the payment round takes the bills one by one', async ({ page, url }) => {
@@ -259,7 +289,7 @@ export const tests = [
     await saved(page);
     await has(page.locator('.hero'), 'Allt är betalt');
     await go(page, 'mer/utgifter');
-    await has(page.locator('main'), 'ICA MAXI KARLSTAD lör 19 dec, mat 412,50 kr');
+    await has(page.locator('main'), 'Ica Maxi Karlstad lör 19 dec, mat 412,50 kr');
     await read();
     await has(sheet(page), 'Allt i filen finns redan i appen');
     await sheet(page).getByRole('button', { name: /^Spotify/ }).click(); await saved(page);

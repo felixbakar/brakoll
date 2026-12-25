@@ -1,7 +1,7 @@
 import { bankDayOnOrAfter } from './bankdays.ts';
 import { findRecurring, type BankRow, type Recurring } from './bankfile.ts';
 import { addDays, addMonthKey, diffDays, type ISO, type MonthKey } from './dates.ts';
-import { cashPart, currentTerm, occurrences, overdue, recsOf, yearlyCost, type Occ, type RecMap } from './bills.ts';
+import { cashPart, currentTerm, occurrences, overdue, partsSum, recsOf, yearlyCost, type Occ, type RecMap } from './bills.ts';
 import { categoryOf, guessCategory } from './categories.ts';
 import { shareOf, type Ore } from './money.ts';
 import { periodOf, periodRange } from './period.ts';
@@ -36,7 +36,7 @@ export function summarize(d: Data, recs: RecMap, key: MonthKey, today: ISO): Per
   const active = bills.filter((o) => o.status !== 'skipped');
   const paid = active.filter((o) => o.status === 'paid');
   const txns = d.txns.filter((t) => !t.deletedAt && t.date >= from && t.date <= to);
-  const billTotal = sum(active, (o) => o.amount), billPaid = sum(paid, (o) => o.amount);
+  const billTotal = sum(active, (o) => o.amount), billLeft = sum(active, (o) => o.left);
   const income = sum(incomes.filter((o) => o.status !== 'skipped'), (o) => o.mine);
   const spent = sum(txns.filter((t) => t.kind === 'expense'), mineOf);
   const extraIncome = sum(txns.filter((t) => t.kind === 'income'), (t) => t.amount);
@@ -45,7 +45,7 @@ export function summarize(d: Data, recs: RecMap, key: MonthKey, today: ISO): Per
   const left = income + extraIncome - myBills - spent - saving;
   const daysLeft = today > to ? 0 : diffDays(today < from ? from : today, to) + 1;
   return {
-    key, from, to, bills, incomes, billTotal, billPaid, billLeft: billTotal - billPaid, paidCount: paid.length, activeCount: active.length,
+    key, from, to, bills, incomes, billTotal, billPaid: billTotal - billLeft, billLeft, paidCount: paid.length, activeCount: active.length,
     myBills, income, spent, extraIncome, saving, left, daysLeft, perDay: daysLeft > 0 ? Math.floor(left / daysLeft) : 0,
   };
 }
@@ -65,8 +65,10 @@ export function balanceToday(d: Data, recs: RecMap, today: ISO): Ore | null {
   const billById = new Map(d.bills.map((x) => [x.id, x]));
   for (const r of recs.values()) {
     const bill = billById.get(r.billId);
-    if (!bill || r.deletedAt || r.status !== 'paid' || !r.paidOn) continue;
-    if (after(r.paidOn, r.updatedAt, !!r.txHash || !!r.auto)) v += (bill.kind === 'income' ? 1 : -1) * (r.amount ?? cashPart(bill, currentTerm(bill, r.nominal).amount));
+    if (!bill || r.deletedAt) continue;
+    for (const p of r.parts ?? []) if (after(p.date, r.updatedAt, !!p.hash)) v -= p.amount;
+    if (r.status !== 'paid' || !r.paidOn) continue;
+    if (after(r.paidOn, r.updatedAt, !!r.txHash || !!r.auto)) v += (bill.kind === 'income' ? 1 : -1) * Math.max(0, (r.amount ?? cashPart(bill, currentTerm(bill, r.nominal).amount)) - partsSum(r));
     if (r.settledOn && after(r.settledOn, r.updatedAt, false)) v += (r.amount ?? 0) - shareOf(r.amount ?? 0, bill.share);
   }
   for (const t of d.txns) {
@@ -89,11 +91,11 @@ export function forecast(d: Data, recs: RecMap, today: ISO, days: number, extra:
     const list = events.get(at);
     if (list) list.push({ name, amount }); else events.set(at, [{ name, amount }]);
   };
-  for (const o of overdue(d.bills, recs, today)) add(today, o.bill.name, -o.amount);
+  for (const o of overdue(d.bills, recs, today)) add(today, o.bill.name, -o.left);
   for (const o of occurrences(d.bills, recs, today, addDays(to, 7), today, d.settings.soonDays)) {
     if (o.status === 'paid' || o.status === 'skipped') continue;
     if (o.status === 'overdue' && o.bill.kind === 'bill') continue; // counted above
-    add(o.payBy, o.bill.name, o.bill.kind === 'income' ? o.amount : -o.amount);
+    add(o.payBy, o.bill.name, o.bill.kind === 'income' ? o.amount : -o.left);
   }
   for (const x of extra) add(x.date, x.name, x.amount);
   const points: ForecastPoint[] = [];
@@ -174,7 +176,7 @@ export function billAccount(d: Data, recs: RecMap, today: ISO): { monthly: Ore; 
   for (const o of events) {
     const deposits = Math.floor(diffDays(today, o.due) / 30.44);
     while (paidIn < deposits) { bal += monthly; paidIn++; }
-    bal -= o.amount;
+    bal -= o.left;
     low = Math.min(low, bal);
   }
   return { monthly, buffer: Math.ceil(-low / 1000) * 1000, count: live.filter((b) => timesPerYear(currentTerm(b, today).unit, currentTerm(b, today).every) > 0).length };
@@ -216,7 +218,7 @@ export interface Debt { key: string; who: string; name: string; date: ISO; amoun
 export function openDebts(d: Data, recs: RecMap, today: ISO): Debt[] {
   const out: Debt[] = [
     ...owedToMe(d, recs, today).map(({ occ, amount }) => ({ key: occ.id, who: occ.bill.shareWith, name: occ.bill.name, date: occ.due, amount, occ })),
-    ...iOwe(d, recs, today).map((occ) => ({ key: occ.id, who: occ.bill.shareWith, name: occ.bill.name, date: occ.due, amount: -occ.amount, occ })),
+    ...iOwe(d, recs, today).map((occ) => ({ key: occ.id, who: occ.bill.shareWith, name: occ.bill.name, date: occ.due, amount: -occ.left, occ })),
   ];
   for (const t of d.txns) {
     if (t.deletedAt || t.kind !== 'expense' || (t.share ?? 100) >= 100 || t.settledOn) continue;

@@ -2,6 +2,15 @@
 
 Newest version first.
 
+## 2.3.0 – 2026-12-25
+
+- Account statements as PDF. Rows are found by date and amount, and the balance column proves itself by arithmetic, so it works for statements with separate columns for money in and out, for card invoices and for dates without a year.
+- A bill can be paid in parts. What is left is counted everywhere, and the segment in the ring fills up.
+- Saved PDF invoices can be read inside the app, and opened or shared from there.
+- Fixed: a bill ticked off by hand was also added as a purchase when the bank file was read. Purchases typed in by hand were added twice in the same way. The import now lists what is already in the app.
+- Fixed: a bank row was paired with a bill of the same amount even when the shop was clearly something else.
+- Names from the bank are no longer in capitals, and the category in the import list is easier to change.
+
 ## 2.2.1 – 2026-12-25
 
 - The start page opens about four times faster with several years of bills, and the forecast about twice as fast.

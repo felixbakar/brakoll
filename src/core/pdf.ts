@@ -481,7 +481,7 @@ export function toLines(pieces: Piece[]): Cell[][] {
   const rows: Piece[][] = [];
   for (const p of [...pieces].sort((a, b) => a.y - b.y || a.x - b.x)) {
     const row = rows[rows.length - 1], ref = row?.[0];
-    if (ref && Math.abs(p.y - ref.y) < 0.45 * Math.min(p.size, ref.size)) row.push(p); else rows.push([p]);
+    if (ref && Math.abs(p.y - ref.y) < 0.55 * Math.min(p.size, ref.size)) row.push(p); else rows.push([p]);
   }
   return rows.map((row) => {
     const cells: Cell[] = [];

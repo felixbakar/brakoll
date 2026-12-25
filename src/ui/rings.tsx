@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { isAutomatic, type Occ } from '../core/bills.ts';
 import { formatKr } from '../core/money.ts';
 import { useApp } from '../data/store.ts';
-import { whenText } from './occ.tsx';
+import { dueOf, whenText } from './occ.tsx';
 
 const TAU = Math.PI * 2;
 
@@ -34,11 +34,12 @@ export function BillRing({ list, onOpen, children }: { list: Occ[]; onOpen: (o: 
         {(n === 0 || many) && <path className="ring-track" d={arc(R, 0, 1)} strokeWidth={W} />}
         {many && paid > 0 && <path className="ring-paid" d={arc(R, 0, paid / n)} strokeWidth={W} strokeLinecap="round" />}
         {!many && list.map((o, i) => {
-          const d = arc(R, i / n + (n > 1 ? gap : 0), (i + 1) / n - (n > 1 ? gap : 0));
+          const from = i / n + (n > 1 ? gap : 0), to = (i + 1) / n - (n > 1 ? gap : 0), d = arc(R, from, to);
           return (
-            <g key={o.id} className={'stub stub-' + (o.status === 'soon' && isAutomatic(o.bill) ? 'upcoming' : o.status)} role="button" tabIndex={0} aria-label={`${o.bill.name}, ${formatKr(o.amount)}, ${whenText(o, today)}`} onClick={() => onOpen(o)}
+            <g key={o.id} className={'stub stub-' + (o.status === 'soon' && isAutomatic(o.bill) ? 'upcoming' : o.status)} role="button" tabIndex={0} aria-label={`${o.bill.name}, ${formatKr(dueOf(o))}, ${whenText(o, today)}`} onClick={() => onOpen(o)}
               onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(o); } }}>
               <path className="ring-hit" d={d} strokeWidth={46} /><path className="ring-seg" d={d} strokeWidth={W} strokeLinecap={n > 14 ? 'butt' : 'round'} />
+              {o.left > 0 && o.left < o.amount && <path className="ring-paid" d={arc(R, from, from + (to - from) * (1 - o.left / o.amount))} strokeWidth={W} strokeLinecap={n > 14 ? 'butt' : 'round'} />}
             </g>);
         })}
       </svg>

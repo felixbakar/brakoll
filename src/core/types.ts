@@ -56,6 +56,8 @@ export interface Bill extends Entity {
   note: string;
 }
 
+export interface Part { date: ISO; amount: Ore; hash?: string | null }
+
 /** What the user did with one due date. The id is `${billId}|${nominal}`. */
 export interface Rec extends Entity {
   billId: string;
@@ -74,6 +76,8 @@ export interface Rec extends Entity {
   /** When the other person paid back their part. */
   settledOn?: ISO | null;
   files?: string[];
+  /** Paid a bit at a time. When the bill is ticked off, the rest was paid on `paidOn`. */
+  parts?: Part[];
   /** Fingerprint of the bank row that settled it. */
   txHash?: string | null;
 }

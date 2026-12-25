@@ -1,13 +1,13 @@
-import { applyTerm, lastHandled, occId, sameTerm, toAutoSettle, type Occ } from '../core/bills.ts';
+import { applyTerm, lastHandled, occId, partsSum, sameTerm, toAutoSettle, type Occ } from '../core/bills.ts';
 import { addDays, type ISO } from '../core/dates.ts';
 import type { ParsedBill } from '../core/parse-bill.ts';
 import { termDates } from '../core/recurrence.ts';
-import type { Ore } from '../core/money.ts';
+import { formatKr, type Ore } from '../core/money.ts';
 import { ruleKey } from '../core/categories.ts';
 import type { Debt } from '../core/economy.ts';
-import { billFromRecurring, type BankRow, type Recurring } from '../core/bankfile.ts';
+import { billFromRecurring, tidyName, type BankRow, type Recurring } from '../core/bankfile.ts';
 import { readBill } from '../core/validate.ts';
-import type { Bill, Entity, Rec, Term, Txn } from '../core/types.ts';
+import type { Bill, Entity, Part, Rec, Term, Txn } from '../core/types.ts';
 import { commit, fresh, getState, newId, stamp, toast, type Change } from './store.ts';
 import * as db from './db.ts';
 
@@ -27,6 +27,15 @@ export function skip(o: Occ) {
 }
 export function editOcc(o: Occ, patch: { amount?: Ore; due?: ISO; note?: string; paidOn?: ISO; files?: string[] }, label?: string) {
   return commit([recChange(o, patch.amount === undefined ? patch : { ...patch, approx: false })], label);
+}
+/** One part of a bill. The last part settles it, and then it is ticked off like any other. */
+export function payPart(o: Occ, amount: Ore, on: ISO) {
+  const parts = [...(getState().recs.get(o.id)?.parts ?? []), { date: on, amount }].sort((a, b) => a.date.localeCompare(b.date));
+  if (amount >= o.left) return pay(o, { on });
+  return commit([recChange(o, { parts })], `${formatKr(o.left - amount)} kvar på ${o.bill.name}`);
+}
+export function removePart(o: Occ, i: number) {
+  return commit([recChange(o, { parts: (getState().recs.get(o.id)?.parts ?? []).filter((_, k) => k !== i) })], 'Delbetalningen är borttagen');
 }
 export function payMany(list: Occ[]) {
   return commit(list.map((o) => recChange(o, { status: 'paid', paidOn: getState().today, amount: o.amount, due: o.due, auto: false })), `${list.length} räkningar betalda`);
@@ -106,13 +115,22 @@ export function setBudget(category: string, amount: Ore) {
   return commit([{ table: 'budgets', value: old ? { ...old, amount, deletedAt: null } : { ...fresh({ amount }, category) } }]);
 }
 
-export interface ImportChoice { pays: { occ: Occ; row: BankRow }[]; txns: { row: BankRow; category: string; learned: boolean }[] }
+/** `same` are rows for things already in the app. Only their fingerprint is saved. */
+export interface ImportChoice { pays: { occ: Occ; row: BankRow }[]; txns: { row: BankRow; category: string; learned: boolean }[]; same: Same[] }
+/** A bank row and what it already is in the app: a bill, one part of a bill, or a purchase. */
+export interface Same { row: BankRow; occ?: Occ; part?: Part; txn?: Txn }
 
 export function importBank(c: ImportChoice) {
   const { data } = getState();
-  const changes: Change[] = c.pays.map(({ occ, row }) => recChange(occ, { status: 'paid', paidOn: row.date, amount: Math.abs(row.amount), due: occ.due, auto: false, approx: false, txHash: row.hash }));
+  const changes: Change[] = c.pays.map(({ occ, row }) => recChange(occ, { status: 'paid', paidOn: row.date, amount: Math.abs(row.amount) + partsSum(occ.rec), due: occ.due, auto: false, approx: false, txHash: row.hash }));
+  for (const { row, occ, part } of c.same) if (occ && part) {
+    const old = changes.find((x) => x.table === 'recs' && x.value.id === occ.id)?.value as Rec | undefined, rec = old ?? recFor(occ);
+    const next = { ...rec, parts: (rec.parts ?? []).map((p) => (p.date === part.date && p.amount === part.amount && !p.hash ? { ...p, hash: row.hash } : p)) };
+    if (old) Object.assign(old, next); else changes.push({ table: 'recs', value: next });
+  }
+  for (const { row, occ, part, txn } of c.same) if (!part) changes.push(occ ? recChange(occ, { txHash: row.hash }) : { table: 'txns', value: { ...txn!, hash: row.hash } });
   for (const { row, category } of c.txns) {
-    changes.push({ table: 'txns', value: fresh({ date: row.date, amount: Math.abs(row.amount), kind: row.amount < 0 ? 'expense' as const : 'income' as const, category, text: row.text, hash: row.hash }) as Txn });
+    changes.push({ table: 'txns', value: fresh({ date: row.date, amount: Math.abs(row.amount), kind: row.amount < 0 ? 'expense' as const : 'income' as const, category, text: tidyName(row.text), hash: row.hash }) as Txn });
   }
   const rules = [...data.settings.rules];
   for (const { row, category, learned } of c.txns) {
@@ -122,7 +140,8 @@ export function importBank(c: ImportChoice) {
     if (i >= 0) rules[i] = { match, category }; else rules.push({ match, category });
   }
   changes.push({ table: 'settings', value: { ...data.settings, rules } });
-  return commit(changes, `${c.pays.length} räkningar betalda, ${c.txns.length} köp inlästa`);
+  const done = [c.pays.length && `${c.pays.length} ${c.pays.length === 1 ? 'räkning betald' : 'räkningar betalda'}`, c.txns.length && `${c.txns.length} köp inlästa`].filter(Boolean);
+  return commit(changes, done.length ? done.join(', ') : undefined);
 }
 
 /** Bills for payments that come back every month in the bank rows. */
@@ -137,7 +156,7 @@ export function knownHashes(): Set<string> {
   const { data } = getState();
   const out = new Set<string>();
   for (const t of data.txns) if (t.hash) out.add(t.hash);
-  for (const r of data.recs) if (r.txHash && r.status === 'paid') out.add(r.txHash);
+  for (const r of data.recs) { if (r.txHash && r.status === 'paid') out.add(r.txHash); for (const p of r.parts ?? []) if (p.hash) out.add(p.hash); }
   return out;
 }
 

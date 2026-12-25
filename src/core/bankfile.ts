@@ -2,6 +2,7 @@ import { guessCategory, INCOME_IDS } from './categories.ts';
 import { addMonths, diffDays, isISO, make, parts, type ISO } from './dates.ts';
 import { parseAmount, type Ore } from './money.ts';
 import type { Occ } from './bills.ts';
+import type { Txn } from './types.ts';
 
 export interface BankRow { date: ISO; amount: Ore; text: string; hash: string }
 export interface BankFile { rows: BankRow[]; skipped: number }
@@ -82,8 +83,7 @@ export function readTable(table: string[][]): BankFile {
     }
   }
   if (dateCol < 0 || (amountCol < 0 && outCol < 0)) return { rows: [], skipped: table.length };
-  const rows: BankRow[] = [];
-  const seen = new Map<string, number>();
+  const raw: Omit<BankRow, 'hash'>[] = [];
   let skipped = 0;
   for (const r of table.slice(head + 1)) {
     const date = readDate(r[dateCol] ?? '');
@@ -93,14 +93,19 @@ export function readTable(table: string[][]): BankFile {
       amount = o ? -Math.abs(o) : i ? Math.abs(i) : null;
     }
     if (!date || !amount) { skipped++; continue; }
-    const text = (textCols.map((c) => r[c] ?? '').find((s) => /[a-zåäö0-9]/i.test(s)) ?? '').replace(/\s+/g, ' ').trim() || 'Utan text';
-    // Two identical purchases the same day are two rows, not a duplicate.
-    const key = `${date}|${amount}|${text.toLowerCase()}`;
-    const n = (seen.get(key) ?? 0) + 1;
-    seen.set(key, n);
-    rows.push({ date, amount, text, hash: `${key}|${n}` });
+    raw.push({ date, amount, text: textCols.map((c) => r[c] ?? '').find((s) => /[a-zåäö0-9]/i.test(s)) ?? '' });
   }
-  return { rows, skipped };
+  return { rows: makeRows(raw), skipped };
+}
+
+/** Gives every row a fingerprint. Two identical purchases the same day are two rows, not a duplicate. */
+export function makeRows(raw: Omit<BankRow, 'hash'>[]): BankRow[] {
+  const seen = new Map<string, number>();
+  return raw.map((r) => {
+    const text = r.text.replace(/\s+/g, ' ').trim() || 'Utan text', key = `${r.date}|${r.amount}|${text.toLowerCase()}`, n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return { ...r, text, hash: `${key}|${n}` };
+  });
 }
 
 function words(s: string): string[] {
@@ -116,21 +121,27 @@ export function nameLikeness(a: string, b: string): number {
 
 export interface Match { row: BankRow; occ: Occ; score: number }
 
+/** Already ticked off with a known amount. Such a bill can still own a bank row. */
+export const isDone = (o: Occ): boolean => o.status === 'paid' && !o.rec?.approx;
+
 /**
- * Pairs bank rows with unpaid bills. Name, amount and date must agree together: the same
- * amount alone is not proof, unless the date also fits closely.
+ * Pairs bank rows with bills. Name, amount and date must agree together: the same
+ * amount alone is not proof, unless the date also fits closely. A bill that is already
+ * ticked off only takes a row with exactly its amount.
  */
 export function matchRows(rows: BankRow[], open: Occ[]): Match[] {
   const all: Match[] = [];
   for (const row of rows) {
+    const shop = guessCategory(row.text)?.category;
     for (const occ of open) {
       if ((row.amount < 0) !== (occ.bill.kind === 'bill')) continue;
-      const days = Math.min(Math.abs(diffDays(occ.due, row.date)), Math.abs(diffDays(occ.payBy, row.date)));
+      const days = Math.min(...[occ.due, occ.payBy, occ.rec?.paidOn].filter((d) => !!d).map((d) => Math.abs(diffDays(d!, row.date))));
       if (days > 25) continue;
-      const amount = Math.abs(row.amount);
-      const off = occ.amount ? Math.abs(amount - occ.amount) / occ.amount : 1;
+      const amount = Math.abs(row.amount), want = isDone(occ) ? occ.amount : occ.left;
+      const off = want ? Math.abs(amount - want) / want : 1;
       const like = nameLikeness(occ.bill.name, row.text);
       const exact = off < 0.0015;
+      if (isDone(occ) && amount !== occ.amount) continue;
       let score = 0;
       if (exact) score += 50;
       else if (occ.bill.variable && off < 0.6) score += 25 - off * 20;
@@ -139,6 +150,8 @@ export function matchRows(rows: BankRow[], open: Occ[]): Match[] {
       score += like * 45;
       score += Math.max(0, 15 - days * 1.2);
       if (!like && !(exact && days <= 6)) continue;
+      // Spotify never pays the dentist, even when the amount happens to be the same.
+      if (!like && shop && occ.bill.category && occ.bill.category !== 'ovrigt' && shop !== occ.bill.category) continue;
       if (score >= 50) all.push({ row, occ, score });
     }
   }
@@ -152,6 +165,28 @@ export function matchRows(rows: BankRow[], open: Occ[]): Match[] {
 }
 
 export interface Recurring { text: string; amount: Ore; day: number; count: number; last: ISO; varies: boolean }
+
+/**
+ * Purchases that are in the app already, typed in by hand or read from another kind of file
+ * where the bank words things differently. `rows` are new, `file` is everything in the file.
+ */
+export function findTwins(rows: BankRow[], file: BankRow[], txns: Txn[]): { row: BankRow; txn: Txn }[] {
+  const inFile = new Set(file.map((r) => r.hash)), byAmount = new Map<string, Txn[]>();
+  for (const t of txns) {
+    if (t.deletedAt || (t.hash && inFile.has(t.hash))) continue;
+    const key = `${t.kind}${t.amount}`, list = byAmount.get(key);
+    if (list) list.push(t); else byAmount.set(key, [t]);
+  }
+  const all: { row: BankRow; txn: Txn; score: number }[] = [];
+  for (const row of rows) for (const txn of byAmount.get(`${row.amount < 0 ? 'expense' : 'income'}${Math.abs(row.amount)}`) ?? []) {
+    const days = Math.abs(diffDays(txn.date, row.date)), like = Math.max(nameLikeness(txn.text, row.text), nameLikeness(row.text, txn.text));
+    if (days > 4 || (txn.hash && !like) || (!like && days > 2)) continue;
+    all.push({ row, txn, score: like * 10 - days });
+  }
+  const used = new Set<unknown>(), out: { row: BankRow; txn: Txn }[] = [];
+  for (const { row, txn } of all.sort((a, b) => b.score - a.score)) if (!used.has(row) && !used.has(txn)) { used.add(row).add(txn); out.push({ row, txn }); }
+  return out;
+}
 
 /** Rows that look like a monthly bill the user has not registered yet. With `today`, those that have stopped are left out. */
 export function findRecurring(rows: Pick<BankRow, 'date' | 'amount' | 'text'>[], known: string[], today?: ISO): Recurring[] {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseBill } from '../../src/core/parse-bill.ts';
 import { checkOcr, luhnValid, readGiro } from '../../src/core/ocr.ts';
-import { billFromRecurring, decodeText, findRecurring, matchRows, parseCsv, readTable, tidyName } from '../../src/core/bankfile.ts';
+import { billFromRecurring, decodeText, findRecurring, findTwins, isDone, makeRows, matchRows, parseCsv, readTable, tidyName } from '../../src/core/bankfile.ts';
 import { readXlsx } from '../../src/core/xlsx.ts';
 import { guessCategory } from '../../src/core/categories.ts';
 import { findUnlisted } from '../../src/core/economy.ts';
@@ -215,4 +215,18 @@ test('earlier purchases reveal a forgotten subscription', () => {
   const buys = (text: string, a: number, b: number) => findUnlisted(data({ txns: [{ ...t('a', '2026-10-12'), text, amount: a }, { ...t('b', '2026-11-12'), text, amount: b }] as never }), T).length;
   assert.equal(buys('APOTEKET', 9900, 12100), 0, 'a habit'); assert.equal(buys('APOTEKET', 9900, 9900), 1); assert.equal(buys('KATTVAKTEN', 9900, 12100), 1);
   assert.equal(findUnlisted(data({ ...d, bills: [bill({ name: 'Viaplay' })] }), T).length, 0);
+});
+
+test('what is ticked off or typed in already is not counted twice', () => {
+  const b = [bill({ id: 'h', name: 'Hyra', start: '2026-12-28', amount: 645000 }), bill({ id: 'n', name: 'Netflix', start: '2026-12-12', amount: 9900 })];
+  const recs = recMap(rec('h', '2026-12-28', { amount: 645000, paidOn: '2026-12-22' })), open = occurrences(b, recs, '2026-11-01', '2027-01-20', T);
+  const rows = makeRows([{ date: '2026-12-22', amount: -645000, text: 'BOSTADSBOLAGET' }, { date: '2026-12-22', amount: -650000, text: 'BOSTADSBOLAGET' }, { date: '2026-12-12', amount: -9900, text: 'NETFLIX.COM' }]);
+  assert.deepEqual(matchRows(rows, open).map((m) => [m.row.amount, m.occ.bill.id, isDone(m.occ)]).sort(), [[-645000, 'h', true], [-9900, 'n', false]]);
+  const t = (id: string, date: string, text: string, hash: string | null = null) => ({ id, createdAt: 0, updatedAt: 0, date, amount: 4500, kind: 'expense' as const, category: 'noje', text, hash });
+  const file = makeRows([{ date: '2026-12-20', amount: -4500, text: 'ESPRESSO HOUSE' }, { date: '2026-12-21', amount: -4500, text: 'ESPRESSO HOUSE' }, { date: '2026-12-10', amount: -4500, text: 'PRESSBYRÅN' }]);
+  const twins = (txns: object[]) => findTwins(file, file, txns as never).map((x) => `${x.row.date} ${x.txn.id}`);
+  assert.deepEqual(twins([t('a', '2026-12-20', 'Kaffe')]), ['2026-12-20 a'], 'typed by hand the same day');
+  assert.deepEqual(twins([t('a', '2026-12-17', 'Kaffe')]), [], 'another day and another name');
+  assert.deepEqual(twins([t('a', '2026-12-20', 'Espresso house 412', 'x')]), ['2026-12-20 a'], 'the same row from another kind of file');
+  assert.deepEqual(twins([t('a', '2026-12-20', 'ESPRESSO HOUSE', file[0].hash)]), [], 'a row of this very file is found by its fingerprint instead');
 });

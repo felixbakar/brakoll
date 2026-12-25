@@ -27,7 +27,7 @@ export function toIcs(list: Occ[], remindDays: number, stamp: number): string {
   for (const o of list) {
     const info = [`Förfaller ${o.due}`, o.bill.giro && `Giro: ${o.bill.giro}`, o.bill.ocr && `OCR: ${o.bill.ocr}`].filter(Boolean).join('\n');
     lines.push('BEGIN:VEVENT', `UID:${o.id.replace(/\|/g, '-')}@brakoll`, `DTSTAMP:${at}`, `DTSTART;VALUE=DATE:${compact(o.payBy)}`, `DTEND;VALUE=DATE:${compact(addDays(o.payBy, 1))}`,
-      `SUMMARY:${esc(`Betala ${o.bill.name}: ${formatKr(o.amount)}`)}`, `DESCRIPTION:${esc(info)}`, 'TRANSP:TRANSPARENT',
+      `SUMMARY:${esc(`Betala ${o.bill.name}: ${formatKr(o.left)}`)}`, `DESCRIPTION:${esc(info)}`, 'TRANSP:TRANSPARENT',
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(`${o.bill.name} ska betalas`)}`,
       // All-day events start at midnight, so nine hours later is 09:00 the same day.
       `TRIGGER:${remindDays <= 0 ? 'PT9H' : `-P${remindDays - 1}DT15H`}`, 'END:VALARM', 'END:VEVENT');
