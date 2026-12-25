@@ -2,6 +2,13 @@
 
 Newest version first.
 
+## 2.1.0 – 2026-12-25
+
+- Payments that come back every month in the bank file become bills with one tap, all at once if you like. The app also looks among earlier purchases and shows forgotten subscriptions on the page Abonnemang.
+- About 200 more Swedish shops, cafés, petrol stations and apps get the right category by themselves. They are not used when reading an invoice, where such names appear in the small print.
+- The menu steps aside while setting up bills, so nothing shows between the button and the menu.
+- Fixed: anyone called Max was filed as a hamburger restaurant.
+
 ## 2.0.0 – 2026-12-25
 
 - A new look throughout. Dark by default, one colour and icon per category, a floating menu, larger figures and a new app icon. Light and automatic are still in the settings.

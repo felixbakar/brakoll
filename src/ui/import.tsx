@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { occurrences, type Occ } from '../core/bills.ts';
-import { decodeText, findRecurring, matchRows, parseCsv, readTable, type BankRow, type Match } from '../core/bankfile.ts';
+import { billFromRecurring, decodeText, matchRows, parseCsv, readTable, type BankRow, type Match, type Recurring } from '../core/bankfile.ts';
 import { allCategories, guessCategory, INCOME_IDS } from '../core/categories.ts';
-import { addDays, addMonths, nthDay, formatDate, make, daysInMonth, parts } from '../core/dates.ts';
+import { addDays, nthDay, formatDate } from '../core/dates.ts';
+import { findUnlisted } from '../core/economy.ts';
 import { formatKr } from '../core/money.ts';
 import { readXlsx } from '../core/xlsx.ts';
-import { importBank, knownHashes } from '../data/actions.ts';
+import { addRecurring, importBank, knownHashes } from '../data/actions.ts';
 import { getState, useApp } from '../data/store.ts';
-import { BillForm } from './bill-form.tsx';
 import { Button, CategoryIcon, cx, Section, Sheet, pickFile } from './parts.tsx';
-import { closeSheet, openSheet } from './shell.ts';
+import { closeSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
 
-interface Plan { matches: Match[]; rest: BankRow[]; known: number; skipped: number; recurring: ReturnType<typeof findRecurring> }
+interface Plan { matches: Match[]; rest: BankRow[]; known: number; skipped: number; recurring: Recurring[] }
 
 function plan(rows: BankRow[], skipped: number): Plan {
   const { data, recs, today } = getState();
@@ -22,7 +22,20 @@ function plan(rows: BankRow[], skipped: number): Plan {
   const open: Occ[] = occurrences(data.bills, recs, addDays(dates[0], -30), addDays(dates[dates.length - 1], 30), today).filter((o) => (o.status !== 'paid' && o.status !== 'skipped') || o.rec?.approx);
   const matches = matchRows(news, open);
   const used = new Set(matches.map((m) => m.row.hash));
-  return { matches, rest: news.filter((r) => !used.has(r.hash)), known: rows.length - news.length, skipped, recurring: findRecurring(rows, data.bills.filter((b) => !b.deletedAt).map((b) => b.name)) };
+  return { matches, rest: news.filter((r) => !used.has(r.hash)), known: rows.length - news.length, skipped, recurring: findUnlisted(data, today, rows) };
+}
+
+/** Payments that come back every month but are not among the bills. One tap each, or all at once. */
+export function RecurringList({ list, onDone }: { list: Recurring[]; onDone?: (done: Recurring[]) => void }) {
+  const { data, today } = useApp();
+  const add = (picked: Recurring[]) => { void addRecurring(picked); onDone?.(picked); };
+  if (!list.length) return null;
+  return (
+    <Section title="Ser ut som räkningar"><p className="sheet-text">De här dras varje månad men finns inte bland dina räkningar. Tryck för att lägga till.</p>
+      <ul className="occs">{list.map((r) => { const b = billFromRecurring(r, data.settings.rules, today); return <li key={r.text}><button type="button" className="txn" onClick={() => add([r])}><CategoryIcon id={b.category} /><span className="occ-text"><b>{b.name}</b><small>Den {nthDay(r.day)}, {r.count} mån i rad</small></span><b className="num">{r.varies && 'ca '}{formatKr(r.amount)}</b><Icon name="plus" size={20} /></button></li>; })}</ul>
+      {list.length > 1 && <Button full icon="plus" onClick={() => add(list)}>Lägg till alla {list.length}</Button>}
+    </Section>
+  );
 }
 
 /** Reads a transaction list exported from the bank. Everything happens in the phone. */
@@ -67,19 +80,12 @@ export function ImportSheet() {
   const flip = (set: Set<string>, save: (s: Set<string>) => void, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); save(n); };
   const pays = p.matches.filter((m) => !offPay.has(m.row.hash)), txns = p.rest.filter((r) => !offTx.has(r.hash));
   const save = () => { closeSheet(); void importBank({ pays, txns: txns.map((row) => ({ row, category: cat(row), learned: cats.has(row.hash) })) }); };
-  const addRecurring = (r: Plan['recurring'][number]) => {
-    const next = addMonths(r.last, 1), [y, m] = parts(next);
-    openSheet(<BillForm draft={{ name: guessCategory(r.text)?.name ?? r.text, amount: r.amount, due: make(y, m, Math.min(r.day, daysInMonth(y, m))), unit: 'month', every: 1, category: guessCategory(r.text)?.category ?? null, giro: '', ocr: '' }} />);
-    setP({ ...p, recurring: p.recurring.filter((x) => x !== r) });
-  };
   return (
     <Sheet title="Stämmer det här?" dirty={() => true} footer={<Button kind="main" full disabled={!pays.length && !txns.length} onClick={save}>Läs in {pays.length + txns.length} rader</Button>}>
       {p.matches.length > 0 && <Section title={`${p.matches.length} ${p.matches.length === 1 ? 'räkning' : 'räkningar'} hittades`}>
         <ul className="occs">{p.matches.map((m) => { const on = !offPay.has(m.row.hash); return <li key={m.row.hash} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}><span className="occ-main"><CategoryIcon id={m.occ.bill.category} /><span className="occ-text"><b>{m.occ.bill.name}</b><small>{m.row.text}, {formatDate(m.row.date, today)}</small></span><b className="num">{formatKr(Math.abs(m.row.amount))}</b></span><button type="button" className="punch" aria-pressed={on} aria-label={`${m.occ.bill.name}, bocka av`} onClick={() => flip(offPay, setOffPay, m.row.hash)}><Icon name="check" size={18} /></button></li>; })}</ul>
       </Section>}
-      {p.recurring.length > 0 && <Section title="Ser ut som räkningar"><p className="sheet-text">De här återkommer varje månad men finns inte bland dina räkningar.</p>
-        <ul className="occs">{p.recurring.map((r) => <li key={r.text}><button type="button" className="txn" onClick={() => addRecurring(r)}><Icon name="plus" /><span className="occ-text"><b>{r.text}</b><small>Runt den {nthDay(r.day)}, {r.count} månader i rad</small></span><b className="num">{formatKr(r.amount)}</b></button></li>)}</ul>
-      </Section>}
+      <RecurringList list={p.recurring} onDone={(done) => setP({ ...p, recurring: p.recurring.filter((x) => !done.includes(x)) })} />
       {p.rest.length > 0 && <Section title={`${p.rest.length} övriga rader`} aside={<button type="button" className="textlink" onClick={() => setOffTx(offTx.size ? new Set() : new Set(p.rest.map((r) => r.hash)))}>{offTx.size ? 'Välj alla' : 'Välj inga'}</button>}>
         <ul className="occs">{p.rest.slice(0, limit).map((r) => { const on = !offTx.has(r.hash); return (
           <li key={r.hash} className={cx('occ', 'imp', on ? 'occ-paid' : 'occ-upcoming')}><span className="occ-main"><CategoryIcon id={cat(r)} /><span className="occ-text"><b>{r.text}</b><small>{formatDate(r.date, today)}</small>

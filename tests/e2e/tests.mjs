@@ -235,6 +235,11 @@ export const tests = [
     await has(page.locator('main'), 'ICA MAXI KARLSTAD lör 19 dec, mat 412,50 kr');
     await read();
     await has(sheet(page), 'Allt i filen finns redan i appen');
+    await sheet(page).getByRole('button', { name: /^Spotify/ }).click(); await saved(page);
+    assert.equal(await sheet(page).getByText('Ser ut som räkningar').count(), 0);
+    await page.keyboard.press('Escape');
+    if (await page.locator('dialog[open]').count()) await sheet(page).getByRole('button', { name: /Stäng|Släng|Lämna/ }).last().click();
+    await go(page, 'mer/abonnemang'); await has(page.locator('main'), 'Spotify 119 kr varje månad');
   }],
 
   ['the backup restores everything on a new phone', async ({ page, browser, url, tmp }) => {

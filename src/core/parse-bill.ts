@@ -222,7 +222,7 @@ export function parseBill(raw: string, today: ISO): ParsedBill {
   const rule = parseRule(text);
   if (rule) { result.unit = rule.unit; result.every = rule.every; }
 
-  const guess = guessCategory(text);
+  const guess = guessCategory(text, [], false);
   if (guess) { result.category = guess.category; if (guess.name) result.name = guess.name; }
   if (!result.name || !text.trim().includes('\n')) {
     // A short note names the bill itself: whatever is left when the rest is removed.

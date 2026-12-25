@@ -3,7 +3,8 @@ import type { ISO } from '../core/dates.ts';
 import type { Ore } from '../core/money.ts';
 import { ruleKey } from '../core/categories.ts';
 import type { Debt } from '../core/economy.ts';
-import type { BankRow } from '../core/bankfile.ts';
+import { billFromRecurring, type BankRow, type Recurring } from '../core/bankfile.ts';
+import { readBill } from '../core/validate.ts';
 import type { Bill, Entity, Rec, Term, Txn } from '../core/types.ts';
 import { commit, fresh, getState, newId, stamp, toast, type Change } from './store.ts';
 import * as db from './db.ts';
@@ -107,6 +108,13 @@ export function importBank(c: ImportChoice) {
   }
   changes.push({ table: 'settings', value: { ...data.settings, rules } });
   return commit(changes, `${c.pays.length} räkningar betalda, ${c.txns.length} köp inlästa`);
+}
+
+/** Bills for payments that come back every month in the bank rows. */
+export function addRecurring(list: Recurring[]) {
+  const { data, today } = getState();
+  const bills = list.map((r) => readBill(fresh(billFromRecurring(r, data.settings.rules, today)))).filter((b): b is Bill => !!b);
+  return commit(bills.map((value) => ({ table: 'bills' as const, value })), bills.length === 1 ? `${bills[0].name} är tillagd` : `${bills.length} räkningar är tillagda`);
 }
 
 /** Hashes of bank rows that are already in the app, however they were used. */

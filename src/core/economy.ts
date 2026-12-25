@@ -1,7 +1,8 @@
 import { bankDayOnOrAfter } from './bankdays.ts';
+import { findRecurring, type BankRow, type Recurring } from './bankfile.ts';
 import { addDays, addMonthKey, diffDays, type ISO, type MonthKey } from './dates.ts';
 import { cashPart, currentTerm, occurrences, overdue, recsOf, yearlyCost, type Occ, type RecMap } from './bills.ts';
-import { categoryOf } from './categories.ts';
+import { categoryOf, guessCategory } from './categories.ts';
 import { shareOf, type Ore } from './money.ts';
 import { periodOf, periodRange } from './period.ts';
 import { timesPerYear } from './recurrence.ts';
@@ -366,4 +367,15 @@ export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Ins
   }
   const rank = { bad: 0, warn: 1, info: 2, good: 3 };
   return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+}
+
+/** Going to the same shop once a month is a habit, not a bill, unless the amount is always the same. */
+const HABITS = new Set(['mat', 'noje', 'halsa', 'klader', 'hem', 'teknik']);
+
+/** Payments that come back every month, in a bank file and among earlier purchases, without a bill of their own. */
+export function findUnlisted(d: Data, today: ISO, rows: BankRow[] = []): Recurring[] {
+  const inFile = new Set(rows.map((r) => r.hash));
+  const saved = d.txns.filter((t) => !t.deletedAt && t.kind === 'expense' && t.text && !(t.hash && inFile.has(t.hash))).map((t) => ({ date: t.date, amount: -t.amount, text: t.text }));
+  return findRecurring([...rows, ...saved], d.bills.filter((b) => !b.deletedAt).map((b) => b.name), today)
+    .filter((r) => !(r.varies && HABITS.has(guessCategory(r.text, d.settings.rules)?.category ?? '')));
 }

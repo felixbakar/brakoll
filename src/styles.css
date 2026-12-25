@@ -260,7 +260,7 @@ svg { display: block; flex: none; }
 .chips-gap { margin: -4px 0 16px; }
 .chip:disabled { opacity: .5; }
 .ownrow { display: flex; gap: 10px; margin-top: 12px; }
-.ownrow input, .quick input, .quick select { flex: 1; min-width: 0; width: 100%; min-height: 50px; padding: 10px 15px; border-radius: 15px; border: 1.5px solid var(--line-strong); background: var(--card-2); font-size: 17px; appearance: none; -webkit-appearance: none; }
+.ownrow input, .quick input, .quick .select select { flex: 1; min-width: 0; width: 100%; min-height: 50px; padding: 10px 15px; border-radius: 15px; border: 1.5px solid var(--line-strong); background: var(--card-2); font-size: 17px; appearance: none; -webkit-appearance: none; }
 .ownrow ::placeholder, .quick ::placeholder { color: var(--ink-2); opacity: 1; }
 .quick { display: grid; gap: 12px; }
 .quick li { background: var(--card); border-radius: 22px; box-shadow: var(--lift); padding: 14px; }
@@ -270,6 +270,9 @@ svg { display: block; flex: none; }
 .quick-wide { grid-column: 1 / -1; }
 .quick .amount, .quick .select { display: block; }
 .sticky { position: sticky; bottom: calc(var(--tabs) + var(--safe-b) - 6px); margin: 20px -6px -8px; padding: 8px; background: var(--bar); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-radius: 25px; z-index: 2; }
+/* One thing at a time: the menu steps aside while a page has its own button at the bottom. */
+body:has(.sticky) .tabs { display: none; }
+body:has(.sticky) .sticky { bottom: calc(var(--safe-b) + 10px); }
 .sticky-two { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
 
 /* ── Calendar ───────────────────────────────────────────── */

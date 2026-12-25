@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseBill } from '../../src/core/parse-bill.ts';
 import { checkOcr, luhnValid, readGiro } from '../../src/core/ocr.ts';
-import { decodeText, findRecurring, matchRows, parseCsv, readTable } from '../../src/core/bankfile.ts';
+import { billFromRecurring, decodeText, findRecurring, matchRows, parseCsv, readTable, tidyName } from '../../src/core/bankfile.ts';
 import { readXlsx } from '../../src/core/xlsx.ts';
 import { guessCategory } from '../../src/core/categories.ts';
+import { findUnlisted } from '../../src/core/economy.ts';
 import { occurrences } from '../../src/core/bills.ts';
 import { makeBackup, openBackup, BackupError } from '../../src/core/backup.ts';
 import { mergeData, readData } from '../../src/core/validate.ts';
@@ -182,4 +183,36 @@ const INVOICES: [string, string, Partial<ReturnType<typeof parseBill>>][] = [
 for (const [name, text, want] of INVOICES) test(`invoice text: ${name}`, () => {
   const got = parseBill(text, T);
   for (const [k, v] of Object.entries(want)) assert.equal(got[k as keyof typeof got], v, k);
+});
+
+test('shops on a card statement land in the right category', () => {
+  const want: Record<string, string> = {
+    'ESPRESSO HOUSE 412 KARLSTAD': 'noje', 'MAX BURGERS AB': 'noje', 'UBER EATS HELP.UBER.COM': 'noje', 'UBER TRIP': 'transport', 'Kortköp 261223 PRESSBYRÅN 1234': 'mat',
+    'H&M SE0123': 'klader', 'DOLLARSTORE KARLSTAD': 'hem', 'Kjell & Company 101': 'teknik', 'APOTEA.SE': 'halsa', 'GOOGLE *Google One': 'streaming', 'ST1 VÄLSVIKEN': 'transport',
+    'BANK NORWEGIAN': 'lan', 'STADIUM BERGVIK': 'klader', 'ICA SUPERMARKET': 'mat', 'ICA FÖRSÄKRING': 'forsakring', 'AMAZON PRIME SE': 'streaming', 'WAYNE\'S COFFEE': 'noje', 'MUSTI OCH MIRRI': 'husdjur',
+  };
+  for (const [row, id] of Object.entries(want)) assert.equal(guessCategory(row)?.category, id, row);
+  for (const row of ['Swish Max Svensson', 'Överföring 1234', 'Från Bengt', 'Pubertet']) assert.equal(guessCategory(row), null, row);
+  assert.equal(guessCategory('Ladda ner appen på Google Play', [], false), null, 'the small print of an invoice says nothing');
+});
+
+test('repeated payments become bills', () => {
+  assert.equal(tidyName('KORTKÖP 261205 GYMMET ÅRJÄNG AB'), 'Gymmet Årjäng'); assert.equal(tidyName('Autogiro Kattvakten'), 'Kattvakten'); assert.equal(tidyName('1234567'), '1234567');
+  const row = (date: string, text: string, amount: number) => ({ date, text, amount: -amount * 100 });
+  const rows = [row('2026-10-31', 'SPOTIFY AB', 119), row('2026-11-30', 'SPOTIFY AB', 119), row('2026-10-05', 'KATTVAKTEN', 300), row('2026-11-05', 'KATTVAKTEN', 340), row('2026-06-05', 'GAMMALT GYM', 299), row('2026-07-05', 'GAMMALT GYM', 299)];
+  const found = findRecurring(rows, [], T);
+  assert.deepEqual(found.map((r) => [r.text, r.varies]), [['KATTVAKTEN', true], ['SPOTIFY AB', false]], 'what stopped in July is not suggested');
+  const [cat, music] = found.map((r) => billFromRecurring(r, [], T));
+  assert.deepEqual([cat.name, cat.category, cat.method, cat.variable, cat.terms[0].start], ['Kattvakten', 'ovrigt', 'manual', true, '2027-01-05'], 'the next date is never in the past');
+  assert.deepEqual([music.name, music.method, music.autoMark, music.subscription, music.terms[0].start], ['Spotify', 'card', true, true, '2026-12-30']);
+});
+
+test('earlier purchases reveal a forgotten subscription', () => {
+  const t = (id: string, date: string) => ({ id, createdAt: 0, updatedAt: 0, date, amount: 9900, kind: 'expense' as const, category: 'streaming', text: 'VIAPLAY', hash: id });
+  const d = data({ txns: [t('a', '2026-10-12'), t('b', '2026-11-12')] as never });
+  assert.deepEqual(findUnlisted(d, T).map((r) => r.count), [2]);
+  assert.deepEqual(findUnlisted(d, T, [{ date: '2026-11-12', amount: -9900, text: 'VIAPLAY', hash: 'b' }, { date: '2026-12-12', amount: -9900, text: 'VIAPLAY', hash: 'c' }]).map((r) => r.count), [3], 'the same row is counted once');
+  const buys = (text: string, a: number, b: number) => findUnlisted(data({ txns: [{ ...t('a', '2026-10-12'), text, amount: a }, { ...t('b', '2026-11-12'), text, amount: b }] as never }), T).length;
+  assert.equal(buys('APOTEKET', 9900, 12100), 0, 'a habit'); assert.equal(buys('APOTEKET', 9900, 9900), 1); assert.equal(buys('KATTVAKTEN', 9900, 12100), 1);
+  assert.equal(findUnlisted(data({ ...d, bills: [bill({ name: 'Viaplay' })] }), T).length, 0);
 });

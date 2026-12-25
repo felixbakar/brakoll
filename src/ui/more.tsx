@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { cashPart, currentTerm, nextOpen, occurrences, yearlyCost } from '../core/bills.ts';
 import { allCategories, categoryColor, categoryOf, INCOME_IDS } from '../core/categories.ts';
 import { addMonths, diffDays, formatDate, isISO, monthName, nextWithDay } from '../core/dates.ts';
-import { billAccount, goalSaved, loanLeft, mineOf, openDebts, type Debt, summarize } from '../core/economy.ts';
+import { billAccount, findUnlisted, goalSaved, loanLeft, mineOf, openDebts, type Debt, summarize } from '../core/economy.ts';
 import { toIcs } from '../core/ics.ts';
 import { describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
 import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
@@ -16,7 +16,7 @@ import { BillLine } from './bills.tsx';
 import { DebtChart } from './charts.tsx';
 import { AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Page, Section, Segments, SelectField, Sheet, TextField, useAmount } from './parts.tsx';
 import { closeSheet, go, openSheet } from './shell.ts';
-import { ImportSheet } from './import.tsx';
+import { ImportSheet, RecurringList } from './import.tsx';
 import { TxnForm } from './txn.tsx';
 import { Gauge } from './rings.tsx';
 import { sendBills } from './share.tsx';
@@ -62,6 +62,7 @@ export function SubsPage() {
   const subs = data.bills.filter((b) => b.subscription && !b.deletedAt && !b.paused && nextOpen(b, recs, today)).sort((a, b) => yearlyCost(b, today) - yearlyCost(a, today));
   const others = data.bills.filter((b) => !b.subscription && b.kind === 'bill' && !b.deletedAt && ['streaming', 'internet'].includes(b.category) && nextOpen(b, recs, today));
   const total = subs.reduce((s, b) => s + yearlyCost(b, today), 0);
+  const found = useMemo(() => findUnlisted(data, today), [data, today]);
   const [cut, setCut] = useState<Set<string>>(new Set());
   const picked = subs.filter((b) => cut.has(b.id)), saving = picked.reduce((s, b) => s + yearlyCost(b, today), 0), bound = picked.filter((b) => b.bindingUntil && b.bindingUntil > today);
   const binding = subs.filter((b) => b.bindingUntil && b.bindingUntil >= today).sort((a, b) => a.bindingUntil!.localeCompare(b.bindingUntil!));
@@ -77,6 +78,7 @@ export function SubsPage() {
         </Section>
         {binding.length > 0 && <Section title="Bindningstid">{<ul className="occs">{binding.map((b) => { const last = addMonths(b.bindingUntil!, -(b.noticeMonths ?? 0)); return <li key={b.id} className="plainrow"><b>{b.name}</b><small>Bunden till {formatDate(b.bindingUntil!, today)}{b.noticeMonths ? (last >= today ? `. Säg upp senast ${formatDate(last, today)} om du vill byta då.` : `. Uppsägningstiden på ${b.noticeMonths} mån går förbi bindningstiden.`) : '.'}</small></li>; })}</ul>}</Section>}
       </> : <Empty icon="repeat" title="Inga abonnemang markerade" text="Slå på Abonnemang när du ändrar en räkning, så ser du här vad de kostar per år." />}
+      <RecurringList list={found} />
       {others.length > 0 && <Section title="Är det här abonnemang?"><ul className="occs">{others.map((b) => <li key={b.id}><button type="button" className="txn" onClick={() => void patchBill(b, { subscription: true }, `${b.name} är markerad som abonnemang`)}><Icon name="plus" /><span className="occ-text"><b>{b.name}</b><small>Tryck för att lägga till</small></span></button></li>)}</ul></Section>}
     </Page>
   );

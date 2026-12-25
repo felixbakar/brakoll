@@ -1,4 +1,5 @@
-import { diffDays, isISO, make, parts, type ISO } from './dates.ts';
+import { guessCategory, INCOME_IDS } from './categories.ts';
+import { addMonths, diffDays, isISO, make, parts, type ISO } from './dates.ts';
 import { parseAmount, type Ore } from './money.ts';
 import type { Occ } from './bills.ts';
 
@@ -150,15 +151,17 @@ export function matchRows(rows: BankRow[], open: Occ[]): Match[] {
   return out;
 }
 
-/** Rows that look like a monthly bill the user has not registered yet. */
-export function findRecurring(rows: BankRow[], known: string[]): { text: string; amount: Ore; day: number; count: number; last: ISO }[] {
-  const groups = new Map<string, BankRow[]>();
+export interface Recurring { text: string; amount: Ore; day: number; count: number; last: ISO; varies: boolean }
+
+/** Rows that look like a monthly bill the user has not registered yet. With `today`, those that have stopped are left out. */
+export function findRecurring(rows: Pick<BankRow, 'date' | 'amount' | 'text'>[], known: string[], today?: ISO): Recurring[] {
+  const groups = new Map<string, typeof rows>();
   for (const r of rows) {
     if (r.amount >= 0) continue;
     const key = words(r.text).slice(0, 2).join(' ');
     if (key) groups.set(key, [...(groups.get(key) ?? []), r]);
   }
-  const out: { text: string; amount: Ore; day: number; count: number; last: ISO }[] = [];
+  const out: Recurring[] = [];
   for (const list of groups.values()) {
     const months = new Set(list.map((r) => r.date.slice(0, 7)));
     if (months.size < 2 || list.length !== months.size) continue;
@@ -168,8 +171,27 @@ export function findRecurring(rows: BankRow[], known: string[]): { text: string;
     const amounts = list.map((r) => -r.amount);
     if (Math.max(...amounts) > Math.min(...amounts) * 1.6) continue;
     const last = list[list.length - 1];
+    if (today && diffDays(last.date, today) > 62) continue; // one month may be missing from the file
     if (known.some((k) => nameLikeness(k, last.text) > 0.49)) continue;
-    out.push({ text: last.text, amount: -last.amount, day: parts(last.date)[2], count: list.length, last: last.date });
+    out.push({ text: last.text, amount: -last.amount, day: parts(last.date)[2], count: list.length, last: last.date, varies: Math.max(...amounts) > Math.min(...amounts) * 1.03 });
   }
   return out.sort((a, b) => b.amount - a.amount);
+}
+
+/** "KORTKÖP 261205 GYMMET KARLSTAD AB" → "Gymmet Karlstad". */
+export function tidyName(text: string): string {
+  const s = text.replace(/[*#_]/g, ' ').split(/\s+/).filter((w) => w && !/^(kortköp|köp|autogiro|betalning|bg|pg|swish|överföring|ab|\d[\d-]{3,})$/i.test(w)).join(' ') || text.trim();
+  return s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s&-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase()) : s;
+}
+
+/** The bill a repeated bank row turns into. Streaming is drawn from the card, the rest is left for the user to pay. */
+export function billFromRecurring(r: Recurring, rules: { match: string; category: string }[], today: ISO) {
+  const guess = guessCategory(r.text, rules), category = guess && !INCOME_IDS.has(guess.category) ? guess.category : 'ovrigt';
+  let n = 1, start = addMonths(r.last, n, r.day);
+  while (start < today) start = addMonths(r.last, ++n, r.day);
+  const card = category === 'streaming';
+  return {
+    kind: 'bill' as const, name: guess?.name ?? tidyName(r.text), category, method: card ? 'card' as const : 'manual' as const, autoMark: card, subscription: card, variable: r.varies,
+    terms: [{ start, unit: 'month' as const, every: 1, day: parts(start)[2] < r.day ? r.day : null, amount: r.amount }],
+  };
 }
