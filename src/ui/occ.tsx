@@ -50,17 +50,18 @@ export function togglePaid(o: Occ) {
   void pay(o);
 }
 
-export function OccRow({ o, showDate = true }: { o: Occ; showDate?: boolean }) {
+/** `byDate` is for lists where every row is the same bill, so the date is what tells them apart. */
+export function OccRow({ o, byDate }: { o: Occ; byDate?: boolean }) {
   const { today } = useApp();
   const paid = o.status === 'paid', income = o.bill.kind === 'income';
   const done = income ? 'mottagen' : 'betald';
   return (
     <li className={cx('occ', 'occ-' + o.status)}>
-      <button type="button" className="punch" aria-pressed={paid} aria-label={`${o.bill.name}, ${paid ? `${done}. Ångra` : `markera som ${done}`}`} onClick={() => togglePaid(o)}>
+      <button type="button" className="punch" aria-pressed={paid} aria-label={`${o.bill.name}${byDate ? ' ' + formatDate(o.due, today) : ''}, ${paid ? `${done}. Ångra` : `markera som ${done}`}`} onClick={() => togglePaid(o)}>
         {paid ? <Icon name="check" size={18} /> : o.status === 'skipped' ? <Icon name="skip" size={16} /> : null}
       </button>
       <button type="button" className="occ-main" onClick={() => openSheet(<OccSheet id={o.id} due={o.due} />)}>
-        <span className="occ-text"><b>{o.bill.name}</b>{showDate && <small>{whenText(o, today)}</small>}</span>
+        <span className="occ-text"><b>{byDate ? cap(formatDate(o.due, today)) : o.bill.name}</b><small>{whenText(o, today)}</small></span>
         <span className="occ-sum">
           <b className="num">{income ? '+' : ''}{formatKr(o.amount)}</b>
           {o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
@@ -247,8 +248,8 @@ function RoundStep({ id, due, at, count, onNext }: { id: string; due: ISO; at: n
   );
 }
 
-export function OccList({ list, showDate }: { list: Occ[]; showDate?: boolean }) {
-  return <ul className="occs">{list.map((o) => <OccRow key={o.id} o={o} showDate={showDate} />)}</ul>;
+export function OccList({ list, byDate }: { list: Occ[]; byDate?: boolean }) {
+  return <ul className="occs">{list.map((o) => <OccRow key={o.id} o={o} byDate={byDate} />)}</ul>;
 }
 
 export const sumOf = (list: Occ[]): Ore => list.reduce((a, o) => a + o.amount, 0);

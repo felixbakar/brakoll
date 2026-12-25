@@ -330,6 +330,29 @@ export const tests = [
     await has(page.locator('main'), 'Allt är uppgjort');
   }],
 
+  ['bills can be sent to another phone as a link', async ({ page, browser, context, url }) => {
+    await demo(page, url);
+    await page.evaluate(() => { navigator.share = undefined; window.copied = ''; navigator.clipboard.writeText = async (t) => { window.copied = t; }; });
+    await go(page, 'mer/delat');
+    await page.getByRole('button', { name: /Skicka dem/ }).click();
+    await page.waitForFunction(() => window.copied);
+    const link = await page.evaluate(() => window.copied);
+    assert.ok(link.startsWith(url + '#/ta-emot/'), link);
+    const other = await browser.newContext({ locale: 'sv-SE', timezoneId: 'Europe/Stockholm' });
+    const p = await other.newPage();
+    await p.clock.setFixedTime(new Date('2026-12-25T09:30:00+01:00'));
+    await p.goto(link);
+    await has(p.locator('main'), 'Hyra'); await has(p.locator('main'), 'din del 50 %');
+    await p.getByRole('button', { name: 'Lägg till räkningen' }).click();
+    await has(p.locator('main'), 'Hyra Betala senast mån 28 dec');
+    // The same link pasted into the app, as from a home screen icon.
+    await add(p, 'Klistra in'); await sheet(p).getByLabel('Text från fakturan').fill('Kolla här ' + link);
+    await sheet(p).getByRole('button', { name: 'Fortsätt' }).click();
+    await has(p.locator('main'), 'Du har redan en med det namnet');
+    await go(p, 'ta-emot/' + 'A'.repeat(30)); await has(p.locator('main'), 'Länken gick inte att läsa');
+    await other.close();
+  }],
+
   ['photos of a bill are kept', async ({ page, url }) => {
     await demo(page, url);
     const file = new URL('./receipt.jpg', import.meta.url).pathname;
@@ -370,7 +393,7 @@ export const tests = [
 
   ['every screen fits a narrow phone and every control has a name', async ({ page, url }) => {
     await demo(page, url);
-    for (const r of ['hem', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/installningar']) {
+    for (const r of ['hem', 'rakningar', 'rakning/bredband', 'analys', 'mer', 'mer/utgifter', 'mer/abonnemang', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/rakningskonto', 'mer/paminnelser', 'mer/backup', 'mer/arskoll', 'mer/installningar']) {
       await go(page, r);
       const bad = await page.evaluate(() => {
         const out = [];

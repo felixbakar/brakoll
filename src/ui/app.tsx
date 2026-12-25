@@ -16,13 +16,15 @@ import { BillAccountPage, BudgetPage, GoalsPage, LoansPage, MorePage, RemindersP
 import { Button, Empty, LinkRow, Page, Sheet } from './parts.tsx';
 import { activate, useUpdate } from './pwa.ts';
 import { ScanSheet } from './scan.tsx';
+import { ReceivePage } from './share.tsx';
+import { YearPage } from './year.tsx';
 import { SettingsPage } from './settings.tsx';
 import { closeSheet, go, openSheet, useRoute, useSheets } from './shell.ts';
 import { TxnForm, TxnsPage } from './txn.tsx';
 
 const MORE: Record<string, () => ReactNode> = {
   utgifter: () => <TxnsPage />, abonnemang: () => <SubsPage />, budget: () => <BudgetPage />, sparmal: () => <GoalsPage />, lan: () => <LoansPage />, delat: () => <SharedPage />,
-  rakningskonto: () => <BillAccountPage />, paminnelser: () => <RemindersPage />, backup: () => <BackupPage />, installningar: () => <SettingsPage />, papperskorg: () => <TrashPage />,
+  rakningskonto: () => <BillAccountPage />, paminnelser: () => <RemindersPage />, backup: () => <BackupPage />, installningar: () => <SettingsPage />, papperskorg: () => <TrashPage />, arskoll: () => <YearPage />,
 };
 
 function Route({ route }: { route: string }) {
@@ -30,6 +32,7 @@ function Route({ route }: { route: string }) {
   if (a === 'hem') return <HomePage />;
   if (a === 'rakningar') return <BillsPage />;
   if (a === 'rakning' && b) return <BillPage key={b} id={b} />;
+  if (a === 'ta-emot' && b) return <ReceivePage key={b} code={b} />;
   if (a === 'analys') return <AnalysisPage />;
   if (a === 'mer') return b && MORE[b] ? <Fragment key={b}>{MORE[b]()}</Fragment> : <MorePage />;
   return <Page title="Sidan finns inte"><Empty icon="info" title="Hit leder ingen väg" text="Länken är gammal eller felskriven."><Button kind="main" onClick={() => go('hem')}>Till startsidan</Button></Empty></Page>;

@@ -15,6 +15,7 @@ import { DebtChart } from './charts.tsx';
 import { AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Meter, Page, Section, Segments, SelectField, Sheet, TextField, useAmount } from './parts.tsx';
 import { closeSheet, go, openSheet } from './shell.ts';
 import { ImportSheet } from './import.tsx';
+import { sendBills } from './share.tsx';
 import { Icon } from './icons.tsx';
 
 export function MorePage() {
@@ -34,6 +35,7 @@ export function MorePage() {
           <LinkRow icon="coins" title="Sparmål" value={saved ? formatKrRounded(saved) : undefined} onClick={() => go('mer/sparmal')} />
           <LinkRow icon="percent" title="Lån" value={debt ? formatKrRounded(debt) : undefined} onClick={() => go('mer/lan')} />
           <LinkRow icon="people" title="Delade räkningar" value={owed ? `Få ${formatKrRounded(owed)}` : undefined} onClick={() => go('mer/delat')} />
+          <LinkRow icon="calendar" title="Årskoll" text="Hela året på en sida" onClick={() => go('mer/arskoll')} />
           <LinkRow icon="bank" title="Räkningskonto" text="Lika mycket varje månad" onClick={() => go('mer/rakningskonto')} />
         </div>
       </Section>
@@ -212,7 +214,7 @@ export function SharedPage() {
           <div className="row"><Button icon="copy" onClick={() => void copyText(`Hej! Din del av räkningarna blir ${formatKr(sum)}:\n${l.map((x) => `${x.occ.bill.name} ${formatDate(x.occ.due, today)}: ${formatKr(x.amount)}`).join('\n')}`, 'Meddelandet är')}>Kopiera meddelande</Button><Button kind="paid" icon="check" onClick={() => void settle(l.map((x) => x.occ))}>Allt återbetalt</Button></div>
         </Section>; })}
         {!owed.length && <p className="note note-good"><Icon name="check" size={18} />Allt är uppgjort.</p>}
-        <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul></Section>
+        <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul><Button full icon="share" onClick={() => void sendBills(shared)}>Skicka dem till den andras app</Button><p className="aside-line">Du skickar en länk. Andelen vänds automatiskt, så den andra ser sin del.</p></Section>
       </>}
     </Page>
   );

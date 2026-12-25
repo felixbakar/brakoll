@@ -165,6 +165,7 @@ svg { display: block; flex: none; }
 .insight > .icon { margin-top: 1px; color: var(--blue); }
 .insight-bad > .icon { color: var(--red); }
 .insight-warn > .icon { color: var(--amber); }
+.insight-good > .icon { color: var(--green); }
 .insight b, .insight small { display: block; }
 
 .tip, .note { display: flex; gap: 12px; align-items: flex-start; border-radius: 6px; padding: 13px 14px; background: var(--blue-soft); }
@@ -186,6 +187,8 @@ svg { display: block; flex: none; }
 .facts > div { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .facts dt { color: var(--ink-2); font-weight: 400; flex: none; }
 .facts dd { text-align: right; font-weight: 700; min-width: 0; white-space: pre-line; }
+
+.fact-sub { display: block; font-weight: 400; color: var(--ink-2); font-size: 14px; }
 
 .actions { background: var(--slip); border-radius: 6px; margin-top: 24px; box-shadow: var(--shadow); }
 .actions button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 10px 14px; }

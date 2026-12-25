@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyTerm, lastHandled, nextOpen, occurrences, overdue, toAutoSettle, yearlyCost } from '../../src/core/bills.ts';
 import { bill, data, rec, recMap } from './helpers.ts';
-import { balanceToday, billAccount, byCategory, forecast, insights, monthTotals, owedToMe, summarize } from '../../src/core/economy.ts';
+import { balanceToday, billAccount, byCategory, forecast, insights, monthTotals, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
 import { payoffPlan } from '../../src/core/loans.ts';
 import { toIcs } from '../../src/core/ics.ts';
 
@@ -158,4 +158,27 @@ test('calendar file is valid and reminds at nine', () => {
   assert.match(ics.replace(/\r\n /g, ''), /Hyra\\, el\\; och åäö/);
   assert.match(toIcs(o, 0, 0), /TRIGGER:PT9H/);
   assert.match(toIcs(o, 3, 0), /TRIGGER:-P2DT15H/);
+});
+
+test('a due date moved far away is still found', () => {
+  const b = bill({ start: '2026-06-01', unit: 'once' });
+  const r = recMap(rec('b1', '2026-06-01', { status: null, due: '2026-12-28' }));
+  assert.equal(occurrences([b], r, '2026-12-01', '2026-12-31', T).length, 1);
+  assert.equal(occurrences([b], r, '2026-06-01', '2026-06-30', T).length, 0);
+});
+
+test('the year in review', () => {
+  const d = data({ bills: [bill({ id: 'n', name: 'Netflix', start: '2026-10-05', amount: kr(149) }), bill({ id: 'h', start: '2026-10-28', amount: kr(5000), share: 50 })], txns: [{ id: 't', date: '2026-10-09', amount: kr(700), kind: 'expense', category: 'mat', text: '' }] });
+  const recs = recMap(rec('n', '2026-10-05', { amount: kr(129) }), rec('n', '2026-11-05', { amount: kr(149), paidOn: '2026-11-20' }), rec('h', '2026-10-28', { amount: kr(5000) }));
+  const y = yearReview(d, recs, '2026', T);
+  assert.equal(y.count, 3); assert.equal(y.billTotal, kr(2778)); assert.equal(y.onTime, 2 / 3);
+  assert.equal(y.biggest!.id, 'h'); assert.deepEqual(y.dearest, { key: '2026-10', amount: kr(129 + 2500 + 700) }); assert.equal(y.cheapest!.key, '2026-11');
+  assert.deepEqual(y.raises, [{ name: 'Netflix', id: 'n', from: kr(129), to: kr(149) }]);
+  assert.equal(yearReview(d, recs, '2025', T).count, 0);
+});
+
+test('spending pace compares the same days', () => {
+  const tx = (id: string, date: string, amount: number) => ({ id, date, amount: kr(amount), kind: 'expense', category: 'mat', text: '' });
+  assert.deepEqual(pace(data({ txns: [tx('a', '2026-11-10', 1000), tx('b', '2026-11-29', 9000), tx('c', '2026-12-10', 400)] }), T), { category: 'mat', now: kr(400), before: kr(1000) });
+  assert.equal(pace(data({ txns: [tx('a', '2026-11-02', 1000)] }), '2026-12-04'), null);
 });

@@ -1,0 +1,58 @@
+import { useEffect, useState } from 'react';
+import { nextOpen } from '../core/bills.ts';
+import { categoryOf } from '../core/categories.ts';
+import { formatDate } from '../core/dates.ts';
+import { formatKr } from '../core/money.ts';
+import { describeRule } from '../core/recurrence.ts';
+import { packBills, shareLink, unpackBills, type Incoming } from '../core/share.ts';
+import type { Bill } from '../core/types.ts';
+import { commit, fresh, getState, useApp } from '../data/store.ts';
+import { Button, copyText, cx, Empty, Page, Section } from './parts.tsx';
+import { Icon } from './icons.tsx';
+import { go } from './shell.ts';
+
+const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+
+export async function sendBills(bills: Bill[]) {
+  const { recs, today } = getState();
+  const list = bills.flatMap((bill) => { const next = nextOpen(bill, recs, today); return next ? [{ bill, next: next.nominal }] : []; });
+  if (!list.length) return;
+  const url = shareLink(location.href, await packBills(list));
+  const text = list.length === 1 ? `${list[0].bill.name} till Bra koll` : `${list.length} räkningar till Bra koll`;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: 'Bra koll', text, url }); return; }
+    catch (e) { if ((e as Error).name === 'AbortError') return; }
+  }
+  await copyText(url, 'Länken är');
+}
+
+/** Where a shared link lands. Nothing is added until the person says so. */
+export function ReceivePage({ code }: { code: string }) {
+  const { data, today, demo } = useApp();
+  const [list, setList] = useState<Incoming[] | null | 'reading'>('reading');
+  const [off, setOff] = useState<Set<number>>(new Set());
+  useEffect(() => { void unpackBills(code).then(setList); }, [code]);
+  if (list === 'reading') return <Page title="Räkningar till dig"><p className="lead">Läser …</p></Page>;
+  if (!list) return <Page title="Räkningar till dig"><Empty icon="warn" title="Länken gick inte att läsa" text="Den kan ha klippts av på vägen. Be om en ny."><Button kind="main" onClick={() => go('hem')}>Till startsidan</Button></Empty></Page>;
+  const have = new Set(data.bills.filter((b) => !b.deletedAt).map((b) => b.name.toLowerCase()));
+  const chosen = list.filter((_, i) => !off.has(i));
+  const save = () => {
+    void commit(chosen.map((b) => ({ table: 'bills', value: fresh({ ...b, shareWith: b.share < 100 ? getState().data.settings.partner : '' }) as Bill })), chosen.length === 1 ? `${chosen[0].name} tillagd` : `${chosen.length} räkningar tillagda`);
+    go('rakningar');
+  };
+  return (
+    <Page title="Räkningar till dig">
+      {demo && <p className="note note-bad"><Icon name="warn" size={18} />Du tittar på exemplet just nu. Avsluta det först, så kan du lägga till räkningarna.</p>}
+      {!installed() && !demo && <div className="note"><Icon name="info" size={18} /><span>Har du Bra koll på hemskärmen? Kopiera länken, öppna appen därifrån och välj Lägg till, Klistra in. Här hamnar räkningarna bara i webbläsaren.<br /><button type="button" className="textlink" onClick={() => void copyText(location.href, 'Länken är')}>Kopiera länken</button></span></div>}
+      <Section title={list.length === 1 ? 'En räkning' : `${list.length} räkningar`}>
+        <ul className="occs">{list.map((b, i) => { const on = !off.has(i), t = b.terms[0]; return (
+          <li key={i} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}>
+            <button type="button" className="punch" aria-pressed={on} aria-label={`${b.name}, ta med`} onClick={() => { const n = new Set(off); if (on) n.add(i); else n.delete(i); setOff(n); }}>{on && <Icon name="check" size={18} />}</button>
+            <span className="occ-main"><span className="occ-text"><b>{b.name}</b><small>{describeRule(t.unit, t.every)}, nästa {formatDate(t.start, today)}, {categoryOf(b.category, []).name.toLowerCase()}{have.has(b.name.toLowerCase()) ? '. Du har redan en med det namnet' : ''}</small></span>
+              <span className="occ-sum"><b className="num">{formatKr(t.amount)}</b>{b.share < 100 && <small className="num">din del {b.share} %</small>}</span></span>
+          </li>); })}</ul>
+      </Section>
+      <div className="stack"><Button kind="main" full icon="plus" disabled={!chosen.length || demo} onClick={save}>{chosen.length === 1 ? 'Lägg till räkningen' : `Lägg till ${chosen.length} räkningar`}</Button><Button full onClick={() => go('hem')}>Inte nu</Button></div>
+    </Page>
+  );
+}

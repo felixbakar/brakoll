@@ -86,8 +86,8 @@ export function recsOf(recs: RecMap, billId: string): Rec[] {
   return by.get(billId) ?? [];
 }
 
-/** Moved due dates can enter or leave the window, so look a little outside it. */
-const SLACK = 100;
+/** Moved due dates can enter or leave the window, so look as far outside it as they moved. */
+const slackOf = (list: Rec[]) => list.reduce((m, r) => (r.due && r.due !== r.nominal ? Math.max(m, Math.abs(diffDays(r.nominal, r.due))) : m), 0);
 
 export function occurrences(bills: Bill[], recs: RecMap, from: ISO, to: ISO, today: ISO, soonDays = 5): Occ[] {
   const out: Occ[] = [];
@@ -95,8 +95,7 @@ export function occurrences(bills: Bill[], recs: RecMap, from: ISO, to: ISO, tod
     if (bill.deletedAt) continue;
     const mine = new Map(recsOf(recs, bill.id).map((r) => [r.nominal, r]));
     const used = new Set<ISO>();
-    // The slack only matters for dates the user has moved.
-    const slack = recsOf(recs, bill.id).some((r) => r.due && r.due !== r.nominal) ? SLACK : 0;
+    const slack = slackOf(recsOf(recs, bill.id));
     for (const { nominal, term } of nominals(bill, addDays(from, -slack), addDays(to, slack))) {
       used.add(nominal);
       const rec = mine.get(nominal) ?? null;

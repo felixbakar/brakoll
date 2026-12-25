@@ -5,11 +5,12 @@ import { addDays, formatDate, isISO, isLastOfMonth } from '../core/dates.ts';
 import { formatKr } from '../core/money.ts';
 import { checkOcr, readGiro } from '../core/ocr.ts';
 import { parseBill, type ParsedBill } from '../core/parse-bill.ts';
+import { findCode } from '../core/share.ts';
 import { describeRule } from '../core/recurrence.ts';
 import type { Bill, Method, Term, Unit } from '../core/types.ts';
 import { saveBill } from '../data/actions.ts';
 import { useApp } from '../data/store.ts';
-import { closeSheet, openSheet } from './shell.ts';
+import { closeSheet, go, openSheet } from './shell.ts';
 import { AmountField, AreaField, Button, DateField, SelectField, Sheet, TextField, Toggle, useAmount } from './parts.tsx';
 import { Icon } from './icons.tsx';
 
@@ -128,17 +129,20 @@ export function BillForm({ bill, kind = 'bill', draft }: { bill?: Bill; kind?: '
 export function PasteSheet() {
   const { today } = useApp();
   const [text, setText] = useState('');
-  const p = text.trim() ? parseBill(text, today) : null;
+  const code = findCode(text);
+  const p = text.trim() && !code ? parseBill(text, today) : null;
   const next = () => {
     closeSheet();
+    if (code) { go('ta-emot/' + code); return; }
     openSheet(<BillForm draft={{ ...p!, due: p!.due ?? addDays(today, 0), unit: p!.unit }} />);
   };
   const fromClipboard = async () => { try { setText(await navigator.clipboard.readText()); } catch { /* the user said no; the field is still there */ } };
   return (
-    <Sheet title="Klistra in en faktura" dirty={() => text.trim().length > 20} footer={<Button kind="main" full disabled={!p || !p.found.length} onClick={next}>Fortsätt</Button>}>
+    <Sheet title="Klistra in en faktura" dirty={() => text.trim().length > 20} footer={<Button kind="main" full disabled={!code && !p?.found.length} onClick={next}>Fortsätt</Button>}>
       <p className="sheet-text">Tryck i rutan och välj Skanna text, eller kopiera texten från ett foto av fakturan. Det går också att skriva kort, till exempel <b>hyra 6 450 kr 31 dec varje månad</b>.</p>
       <Button icon="paste" onClick={() => void fromClipboard()}>Klistra in</Button>
       <AreaField label="Text från fakturan" value={text} onChange={setText} rows={5} />
+      {code && <p className="note note-good"><Icon name="check" size={18} />Det är en länk med räkningar från någon annan.</p>}
       {p && (p.found.length
         ? <dl className="found" aria-live="polite">
           {p.name && <><dt>Namn</dt><dd>{p.name}</dd></>}

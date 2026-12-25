@@ -10,6 +10,7 @@ import { occurrences } from '../../src/core/bills.ts';
 import { makeBackup, openBackup, BackupError } from '../../src/core/backup.ts';
 import { mergeData, readData } from '../../src/core/validate.ts';
 import { toCsv } from '../../src/core/export-csv.ts';
+import { findCode, packBills, shareLink, unpackBills } from '../../src/core/share.ts';
 import { bill, data, rec, recMap } from './helpers.ts';
 
 const T = '2026-12-25';
@@ -148,4 +149,15 @@ test('Excel export is safe to open', () => {
   const d = data({ bills: [bill({ name: '=HYPERLINK("x")', start: '2026-12-01' })] });
   const csv = toCsv(d, occurrences(d.bills, recMap(), '2026-12-01', '2026-12-31', T));
   assert.ok(csv.startsWith('\ufeffDatum;')); assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(csv.includes(';-100;'));
+});
+
+test('bills travel in a link and the share is turned around', async () => {
+  const b = bill({ name: 'Hyra åäö', share: 60, shareWith: 'Sam', giro: '5050-1055', ocr: '1234567897', note: 'hemligt', start: '2026-01-31' });
+  const code = await packBills([{ bill: b, next: '2026-12-31' }]);
+  const url = shareLink('https://x.se/brakoll/#/mer/delat', code);
+  assert.ok(url.startsWith('https://x.se/brakoll/#/ta-emot/')); assert.ok(url.length < 600, String(url.length));
+  assert.equal(findCode(`Hej! ${url} Kram`), code);
+  const [got] = (await unpackBills(code))!;
+  assert.deepEqual([got.name, got.share, got.shareWith, got.giro, got.note, got.terms[0].start, got.terms[0].amount], ['Hyra åäö', 40, '', '5050-1055', '', '2026-12-31', 100_00]);
+  assert.equal(await unpackBills(code.slice(0, -12)), null); assert.equal(await unpackBills('A'.repeat(40)), null); assert.equal(findCode('hyra 100 kr'), null);
 });

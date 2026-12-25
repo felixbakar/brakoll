@@ -2,6 +2,14 @@
 
 Newest version first.
 
+## 1.2.0 – 2026-12-25
+
+- Send bills to another phone as a link. The bills are inside the part of the link that browsers never send to a server, and a shared percentage is turned around for the receiver.
+- Year in review: total cost, dearest and cheapest month, raised prices, share of bills paid on time, categories.
+- Spending pace: tells when a category differs clearly from the same days last month.
+- The history of a bill lists dates instead of repeating the name.
+- A due date moved more than 100 days is no longer lost from its new month.
+
 ## 1.1.0 – 2026-12-25
 
 - Scan the QR code on an invoice with the camera or from a photo. The reader is part of the app (`src/core/qr.ts`) because Safari has none.

@@ -110,7 +110,7 @@ function Tips({ list }: { list: Insight[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? list : list.slice(0, 3);
   return <>
-    <ul className="tips">{shown.map((t) => <li key={t.id}><button type="button" className={'insight insight-' + t.tone} onClick={() => t.go && go(t.go.replace(/^bill\//, 'rakning/'))}><Icon name={t.tone === 'info' ? 'info' : 'warn'} /><span><b>{t.title}</b><small>{t.body}</small></span></button></li>)}</ul>
+    <ul className="tips">{shown.map((t) => <li key={t.id}><button type="button" className={'insight insight-' + t.tone} onClick={() => t.go && go(t.go.replace(/^bill\//, 'rakning/'))}><Icon name={t.tone === 'good' ? 'check' : t.tone === 'info' ? 'info' : 'warn'} /><span><b>{t.title}</b><small>{t.body}</small></span></button></li>)}</ul>
     {list.length > 3 && !all && <Button full onClick={() => setAll(true)}>Visa {list.length - 3} till</Button>}
   </>;
 }

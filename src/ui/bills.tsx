@@ -15,6 +15,7 @@ import { PriceChart } from './charts.tsx';
 import { MonthNav } from './home.tsx';
 import { METHOD_NAMES, OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
 import { Button, CategoryIcon, Confirm, cx, Empty, IconButton, LinkRow, Page, Section, Segments, Sheet } from './parts.tsx';
+import { sendBills } from './share.tsx';
 import { back, closeSheet, go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
 
@@ -155,10 +156,11 @@ export function BillPage({ id }: { id: string }) {
       {next && !b.paused && <Section title={income ? 'Nästa gång' : next.status === 'overdue' ? 'Försenad' : 'Nästa räkning'} tone={next.status === 'overdue' ? 'bad' : undefined}><OccList list={[next]} /></Section>}
       {hist.length >= 2 && <Section title="Pris över tid" aside={last.amount !== first.amount ? `${last.amount > first.amount ? '+' : ''}${formatKr(last.amount - first.amount)} sedan ${formatDate(first.date, today)}` : 'Oförändrat'}><PriceChart data={hist} /></Section>}
       <Section title="Uppgifter"><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>
-      {past.length > 0 && <Section title="Historik"><OccList list={past.slice(0, 36)} /></Section>}
+      {past.length > 0 && <Section title="Historik"><OccList list={past.slice(0, 36)} byDate /></Section>}
       <div className="actions">
         <button type="button" onClick={() => openSheet(<BillForm bill={b} />)}><Icon name="edit" />Ändra pris, datum eller uppgifter</button>
         <button type="button" onClick={() => void patchBill(b, { paused: !b.paused }, b.paused ? `${b.name} är i gång igen` : `${b.name} pausad`)}><Icon name={b.paused ? 'repeat' : 'pause'} />{b.paused ? 'Starta igen' : 'Pausa'}</button>
+        {next && <button type="button" onClick={() => void sendBills([b])}><Icon name="share" />Skicka till någon annans app</button>}
         {times > 0 && !b.end && <button type="button" onClick={() => openSheet(<Confirm title={`Avsluta ${b.name}?`} text={next && diffDays(today, next.due) < 31 ? `Den sista blir ${formatDate(next.due, today)}. Historiken finns kvar.` : 'Inga fler räkningar läggs till. Historiken finns kvar.'} yes="Avsluta" onYes={() => void patchBill(b, { end: next && diffDays(today, next.due) < 31 ? next.nominal : today }, `${b.name} avslutad`)} />)}><Icon name="skip" />Avsluta, den är uppsagd</button>}
         <button type="button" className="bad" onClick={() => openSheet(<Confirm title={`Ta bort ${b.name}?`} text="Räkningen och dess historik flyttas till papperskorgen. Vill du behålla historiken kan du avsluta den i stället." yes="Ta bort" bad onYes={() => { back('rakningar'); void remove('bills', b, b.name); }} />)}><Icon name="trash" />Ta bort</button>
       </div>
