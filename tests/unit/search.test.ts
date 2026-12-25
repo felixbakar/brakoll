@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apart, ask, examples, find, fold } from '../../src/core/search.ts';
 import { byCategory } from '../../src/core/economy.ts';
-import { periodRange } from '../../src/core/period.ts';
+import { addMonthKey } from '../../src/core/dates.ts';
+import { periodOf, periodRange } from '../../src/core/period.ts';
 import { demoData } from '../../src/data/demo.ts';
 
 const day = '2026-12-25';
@@ -61,4 +62,16 @@ test('no question breaks the search', () => {
     if (f) assert.ok(Number.isSafeInteger(f.cost) && f.cost >= 0 && !/undefined|NaN|null/.test(f.title), `${q}: ${f.title}`);
   }
   const tips = examples(d, recs, day); assert.ok(tips.length >= 4); assert.deepEqual(examples({ ...d, bills: [], txns: [] }, new Map(), day), []);
+});
+
+test('the answers agree whatever day the month begins, also on that very day', () => {
+  const name = (k: string) => `${['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'][Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`;
+  for (const start of [1, 10, 15, 16, 25, 28]) for (const now of ['2026-12-25', '2026-12-24', '2027-01-01', '2027-01-31', '2027-02-28', '2027-03-01', '2027-06-15']) {
+    const demo = demoData(now), x = { ...demo, settings: { ...demo.settings, periodDay: start } }, r = new Map(x.recs.map((v) => [v.id, v])), cur = periodOf(now, start);
+    for (let k = 0; k < 6; k++) {
+      const key = addMonthKey(cur, -k), { from, to } = periodRange(key, start), cats = byCategory(x, r, from, to, now), food = cats.find((c) => c.id === 'mat')?.amount ?? 0, every = cats.reduce((a, c) => a + c.amount, 0);
+      const ways = [`i ${name(key)}`, ...(k === 0 ? ['den här månaden'] : k === 1 ? ['förra månaden'] : [])];
+      for (const w of ways) { assert.equal(find(`mat ${w}`, x, r, now)!.cost, food, `${start} ${now} mat ${w}`); assert.equal(find(`allt ${w}`, x, r, now)!.cost, every, `${start} ${now} allt ${w}`); }
+    }
+  }
 });

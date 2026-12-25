@@ -291,7 +291,8 @@ export function find(input: string, d: Data, recs: RecMap, today: ISO, all = fal
   if (older && !size(got)) { from = first; got = pick(first, to); when = 'sedan början'; older = false; }
 
   // What is to come is about what leaves the account, the rest is about what it cost me.
-  const coming = open || from >= today;
+  // On its first day a month is not "to come": it is the month that is going on.
+  const coming = open || from > today || q.when.startsWith('kommande');
   const cost = total(got.occs, (o) => (coming ? (o.status === 'paid' ? o.amount : o.left) : o.mine)) + total(got.buys, mineOf), income = total(got.incomes, (o) => o.mine) + total(got.got, (t) => t.amount);
   const main = cost || income, startDay = d.settings.periodDay;
   const sums = new Map<MonthKey, Ore>(), put = (date: ISO, v: Ore) => { const k = periodOf(date, startDay); sums.set(k, (sums.get(k) ?? 0) + v); };

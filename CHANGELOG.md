@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 2.13.1 – 2026-12-25
+
+- Fixed: on the first day of a month, such as payday, the search counted shared bills in full instead of only your part.
+
 ## 2.13.0 – 2026-12-25
 
 - A salary that varies: when it has arrived, the start page asks what it became, so that the plan and the forecast use the real amount instead of a guess.
