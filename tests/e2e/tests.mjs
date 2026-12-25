@@ -295,10 +295,9 @@ export const tests = [
     await has(page.locator('main'), 'Allt är uppgjort');
   }],
 
-  ['photos of a bill are kept', async ({ page, url, tmp, write }) => {
+  ['photos of a bill are kept', async ({ page, url }) => {
     await demo(page, url);
-    const file = tmp() + '/kvitto.png';
-    write(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64'));
+    const file = new URL('./receipt.jpg', import.meta.url).pathname;
     await go(page, 'rakningar'); await row(page, 'Hyra').locator('.occ-main').click();
     const c = page.waitForEvent('filechooser');
     await sheet(page).getByText('Lägg till bild').click();
