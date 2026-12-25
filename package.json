@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "types": "tsc --noEmit",
-    "test:unit": "node --test --test-reporter=spec \"tests/unit/*.test.ts\"",
+    "test:unit": "node --test --test-reporter=spec \"tests/unit/*.test.*\"",
     "test:e2e": "node tests/e2e/run.mjs",
     "test": "npm run types && npm run test:unit && npm run build && npm run test:e2e"
   },
