@@ -19,6 +19,7 @@ import { sendBills } from './share.tsx';
 import { back, closeSheet, go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
 import { TxnRow } from './txn.tsx';
+import { CancelSheet } from './cancel.tsx';
 
 type View = 'lista' | 'kalender' | 'alla';
 let lastView: View = 'lista';
@@ -165,6 +166,7 @@ export function BillPage({ id }: { id: string }) {
         <button type="button" onClick={() => openSheet(<BillForm bill={b} />)}><Icon name="edit" />Ändra pris, datum eller uppgifter</button>
         <button type="button" onClick={() => void patchBill(b, { paused: !b.paused }, b.paused ? `${b.name} är i gång igen` : `${b.name} pausad`)}><Icon name={b.paused ? 'repeat' : 'pause'} />{b.paused ? 'Starta igen' : 'Pausa'}</button>
         {next && <button type="button" onClick={() => void sendBills([b])}><Icon name="share" />Skicka till någon annans app</button>}
+        {b.subscription && !b.end && <button type="button" onClick={() => openSheet(<CancelSheet b={b} />)}><Icon name="note" />Skriv uppsägning</button>}
         {times > 0 && !b.end && <button type="button" onClick={() => openSheet(<Confirm title={`Avsluta ${b.name}?`} text={next && diffDays(today, next.due) < 31 ? `Den sista blir ${formatDate(next.due, today)}. Historiken finns kvar.` : 'Inga fler räkningar läggs till. Historiken finns kvar.'} yes="Avsluta" onYes={() => void patchBill(b, { end: next && diffDays(today, next.due) < 31 ? next.nominal : today }, `${b.name} avslutad`)} />)}><Icon name="skip" />Avsluta, den är uppsagd</button>}
         <button type="button" className="bad" onClick={() => openSheet(<Confirm title={`Ta bort ${b.name}?`} text="Räkningen och dess historik flyttas till papperskorgen. Vill du behålla historiken kan du avsluta den i stället." yes="Ta bort" bad onYes={() => { back('rakningar'); void remove('bills', b, b.name); }} />)}><Icon name="trash" />Ta bort</button>
       </div>

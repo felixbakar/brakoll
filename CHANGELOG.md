@@ -2,6 +2,12 @@
 
 Newest version first.
 
+## 2.7.0 – 2026-12-25
+
+- The year ahead: what the bills cost month by month for the next twelve months, which month is the most expensive and which rare bills make it so.
+- A termination letter for a subscription, with the right last day from the binding time and the notice period, ready to send.
+- A permanent test with everything the first release saved. It opens every page with the new version and compares each record, so a release that changes what is saved cannot be published.
+
 ## 2.6.0 – 2026-12-25
 
 - Payday plan: what the next salary has to cover, step by step. Bills until the salary after that, savings and what is left per day, compared with what a day usually costs. The start page points to it when the salary has arrived.

@@ -19,6 +19,7 @@ import { IconButton, AmountField, Button, CategoryIcon, copyText, cx, DateField,
 import { closeSheet, go, openSheet } from './shell.ts';
 import { ImportSheet, RecurringList } from './import.tsx';
 import { TxnForm } from './txn.tsx';
+import { CancelSheet } from './cancel.tsx';
 import { askForMoney, SwishButton } from './swish.tsx';
 import { Gauge } from './rings.tsx';
 import { sendBills } from './share.tsx';
@@ -86,6 +87,7 @@ export function SubsPage() {
             <button type="button" className="occ-main" onClick={() => go('rakning/' + b.id)}><CategoryIcon id={b.category} /><span className="occ-text"><b>{b.name}</b><small>{formatKr(cashPart(b, t.amount))} {describeRule(t.unit, t.every).toLowerCase()}</small></span><span className="occ-sum"><b className="num">{formatKrRounded(yearlyCost(b, today))}</b><small>per år</small></span></button>
             <button type="button" className="punch" aria-pressed={on} aria-label={`Räkna på att säga upp ${b.name}`} onClick={() => { const n = new Set(cut); if (on) n.delete(b.id); else n.add(b.id); setCut(n); }}><Icon name="close" size={16} /></button></li>; })}</ul>
           <div aria-live="polite">{saving > 0 && <p className="note note-good"><Icon name="check" size={18} /><span>Säger du upp {cut.size === 1 ? 'det' : `de ${cut.size}`} sparar du <b className="num">{formatKrRounded(saving)}</b> om året, {formatKrRounded(saving / 12)} i månaden.{bound.length > 0 && ` Tänk på att ${bound.map((b) => b.name).join(' och ')} har bindningstid.`}</span></p>}</div>
+          {picked.length > 0 && <div className="stack">{picked.map((b) => <Button key={b.id} full icon="edit" onClick={() => openSheet(<CancelSheet b={b} />)}>Skriv uppsägning till {b.name}</Button>)}</div>}
         </Section>
         {binding.length > 0 && <Section title="Bindningstid">{<ul className="occs">{binding.map((b) => { const last = addMonths(b.bindingUntil!, -(b.noticeMonths ?? 0)); return <li key={b.id} className="plainrow"><b>{b.name}</b><small>Bunden till {formatDate(b.bindingUntil!, today)}{b.noticeMonths ? (last >= today ? `. Säg upp senast ${formatDate(last, today)} om du vill byta då.` : `. Uppsägningstiden på ${b.noticeMonths} mån går förbi bindningstiden.`) : '.'}</small></li>; })}</ul>}</Section>}
       </> : <Empty icon="repeat" title="Inga abonnemang markerade" text="Slå på Abonnemang när du ändrar en räkning, så ser du här vad de kostar per år." />}

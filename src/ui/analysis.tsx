@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { occurrences } from '../core/bills.ts';
+import { currentTerm, occurrences } from '../core/bills.ts';
+import { timesPerYear } from '../core/recurrence.ts';
 import { categoryColor, categoryOf } from '../core/categories.ts';
 import { addMonthKey, formatDate, isISO, MONTHS_SHORT, monthName } from '../core/dates.ts';
 import { balanceToday, byCategory, forecast, mineOf, monthTotals, usualSpend } from '../core/economy.ts';
@@ -92,7 +93,7 @@ function Afford({ test, onTest }: { test: { amount: number; date: string } | nul
 function MonthsView() {
   const { data, recs, today } = useApp();
   const now = periodOf(today, data.settings.periodDay);
-  const [what, setWhat] = useState<'bills' | 'spent' | 'left'>('bills');
+  const [what, setWhat] = useState<'bills' | 'spent' | 'left' | 'ahead'>('bills');
   const [cat, setCat] = useState('');
   const [picked, setPicked] = useState(now);
   const rows = useMemo(() => monthTotals(data, recs, now, 12, today, cat || undefined), [data, recs, now, cat, today]);
@@ -104,7 +105,8 @@ function MonthsView() {
   const cats = [...new Set([...data.bills.filter((b) => !b.deletedAt && b.kind === 'bill').map((b) => b.category), ...data.txns.filter((t) => !t.deletedAt && t.kind === 'expense').map((t) => t.category)])].map((id) => categoryOf(id, data.settings.categories)).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   const exportYear = () => void giveFile(`brakoll-${year}.csv`, 'text/csv', toCsv({ ...data, txns: data.txns.filter((t) => t.date.startsWith(year)) }, occurrences(data.bills, recs, `${year}-01-01`, `${year}-12-31`, today)));
   return <>
-    <Segments label="Visa" value={what} onChange={setWhat} options={[['bills', 'Räkningar'], ['spent', 'Utgifter'], ['left', 'Över']]} />
+    <Segments label="Visa" value={what} onChange={setWhat} options={[['bills', 'Räkningar'], ['spent', 'Utgifter'], ['left', 'Över'], ['ahead', 'Framåt']]} />
+    {what === 'ahead' ? <AheadView now={now} /> : <>
     {what !== 'left' && <SelectField label="Kategori" value={cat} onChange={setCat} options={[['', 'Alla kategorier'], ...cats.map((c) => [c.id, c.name] as [string, string])]} />}
     <Columns label="Tolv månader" picked={picked} onPick={setPicked} data={rows.map((r) => ({ key: r.key, label: MONTHS_SHORT[Number(r.key.slice(5)) - 1].slice(0, 3), full: monthName(r.key, today), value: val(r) }))} />
     <p className="aside-line">Snitt per månad {formatKrRounded(avg)}{done.length < 11 && done.length > 0 ? `, räknat på ${done.length} mån` : ''}</p>
@@ -115,6 +117,25 @@ function MonthsView() {
       </dl>
     </Section>
     <Button icon="download" onClick={exportYear}>Spara {year} som Excel-fil (CSV)</Button>
+    </>}
+  </>;
+}
+
+/** What the bills will cost month by month for a year, so that the expensive ones are no surprise. */
+function AheadView({ now }: { now: string }) {
+  const { data, recs, today } = useApp();
+  const [picked, setPicked] = useState('');
+  const rows = useMemo(() => monthTotals(data, recs, addMonthKey(now, 11), 12, today), [data, recs, now, today]);
+  const costs = rows.map((r) => r.bills), top = rows.reduce((a, r) => (r.bills > a.bills ? r : a)), usual = [...costs].sort((a, b) => a - b)[5];
+  const key = picked || top.key, { from, to } = periodRange(key, data.settings.periodDay), cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+  const list = occurrences(data.bills.filter((b) => b.kind === 'bill'), recs, from, to, today, data.settings.soonDays).filter((o) => o.status !== 'skipped').sort((a, b) => b.mine - a.mine);
+  const rare = list.filter((o) => { const t = currentTerm(o.bill, o.nominal), n = timesPerYear(t.unit, t.every); return n < 12; });
+  if (!costs.some(Boolean)) return <Empty icon="calendar" title="Inget planerat än" text="Lägg in dina räkningar, så ser du vad varje månad det kommande året kostar." />;
+  return <>
+    <Columns label="Kommande tolv månader" picked={key} onPick={setPicked} data={rows.map((r) => ({ key: r.key, label: MONTHS_SHORT[Number(r.key.slice(5)) - 1].slice(0, 3), full: monthName(r.key, today), value: r.bills }))} />
+    {top.bills > usual * 1.05 && top.bills - usual >= 10000 ? <p className="lead"><b>{cap(monthName(top.key, today))} blir dyrast</b> med {formatKrRounded(top.bills)}, {formatKrRounded(top.bills - usual)} mer än en vanlig månad.</p> : <p className="lead">Månaderna kostar ungefär lika mycket, runt {formatKrRounded(usual)}.</p>}
+    {rare.length > 0 && <Section title={`Extra i ${monthName(key, today)}`} aside={formatKr(rare.reduce((a, o) => a + o.mine, 0))}><OccList list={rare} /></Section>}
+    <Section title={rare.length ? 'Som varje månad' : cap(monthName(key, today))} aside={formatKr(list.filter((o) => !rare.includes(o)).reduce((a, o) => a + o.mine, 0))}><OccList list={list.filter((o) => !rare.includes(o))} /></Section>
   </>;
 }
 

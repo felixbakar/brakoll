@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const N = '\u00a0';
 const txt = async (l) => (await l.innerText()).replaceAll(N, ' ').replace(/\s+/g, ' ').trim();
@@ -699,6 +700,31 @@ export const tests = [
 
   ['text is readable against its background', async ({ page, url }) => contrast(page, url, 'Ljust')],
   ['text is readable in dark mode', async ({ page, url }) => contrast(page, url, 'Mörkt')],
+
+  ['everything saved by the first release is still there, untouched', async ({ page, url }) => {
+    // Made with version 1.0.0. If this fails, a release would change what is saved in people's phones.
+    const saved = JSON.parse(readFileSync(new URL('./first-release.json', import.meta.url), 'utf8'));
+    const store = (all) => page.evaluate(async (all) => {
+      const d = await new Promise((ok, no) => { const q = indexedDB.open('brakoll'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }), names = Object.keys(all);
+      const t = d.transaction(names, 'readwrite'), out = {};
+      for (const k of names) { for (const x of all[k]) t.objectStore(k).put(x); const q = t.objectStore(k).getAll(); q.onsuccess = () => { out[k] = q.result; }; }
+      await new Promise((ok) => { t.oncomplete = ok; }); d.close(); return out;
+    }, all);
+    await page.goto(url); await page.waitForSelector('main');
+    await store(saved);
+    await page.reload(); await has(page.locator('.ring-in'), '4 av 9 betalda');
+    for (const r of ['rakningar', 'analys', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/abonnemang', 'mer/utgifter', 'mer/manadsrapport', 'mer/lonedag']) { await go(page, r); await page.waitForSelector('main h1'); }
+    await page.reload(); await page.waitForSelector('main h1');
+    const now = Object.entries(await store(Object.fromEntries(Object.keys(saved).map((k) => [k, []]))));
+    for (const [k, rows] of now) assert.deepEqual(rows.sort((x, y) => (x.id < y.id ? -1 : 1)), saved[k].sort((x, y) => (x.id < y.id ? -1 : 1)), k);
+  }],
+
+  ['the year ahead and a termination', async ({ page, url }) => {
+    await demo(page, url); await go(page, 'analys'); await page.getByRole('button', { name: 'Månader' }).click(); await page.getByRole('button', { name: 'Framåt' }).click();
+    await has(page.locator('main'), 'blir dyrast'); await has(page.locator('main'), 'Extra i');
+    await go(page, 'mer/abonnemang'); await page.getByRole('button', { name: 'Räkna på att säga upp Bredband' }).click(); await page.getByRole('button', { name: 'Skriv uppsägning till Bredband' }).click();
+    await sheet(page).getByLabel('Ditt namn').fill('Sam Exempel'); await has(sheet(page).locator('.letter'), 'säga upp mitt abonnemang hos Bredband från och med'); await has(sheet(page).locator('.letter'), 'Sam Exempel');
+  }],
 
   ['works offline after the first visit', async ({ page, context, url }) => {
     await page.goto(url);
