@@ -90,6 +90,11 @@ export interface Txn extends Entity {
   files?: string[];
   returnBy?: ISO | null;
   warrantyUntil?: ISO | null;
+  /** Shared purchases work like shared bills. `amount` is always the whole receipt. */
+  share?: number;
+  shareWith?: string;
+  payer?: 'me' | 'other';
+  settledOn?: ISO | null;
 }
 
 export interface Budget extends Entity { amount: Ore }
@@ -112,12 +117,18 @@ export interface Loan extends Entity {
   rate: number;
   payment: Ore;
   fee: Ore;
+  /** The bill that pays this loan. Its ticked payments then drive the balance. */
+  billId?: string | null;
+  /** When the balance was typed in, to tell what happened later the same day. */
+  at?: number;
 }
 
 export interface CustomCategory { id: string; name: string; icon: string }
 
 export interface Settings extends Entity {
   theme: 'auto' | 'light' | 'dark';
+  /** False until the user has picked a theme; the app is dark until then. */
+  themeChosen: boolean;
   /** First day of the money month: 1 = calendar month, 25 = from payday. */
   periodDay: number;
   soonDays: number;

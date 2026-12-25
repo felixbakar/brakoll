@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { parseAmount, toInput, type Ore } from '../core/money.ts';
-import { categoryOf } from '../core/categories.ts';
+import { categoryColor, categoryOf } from '../core/categories.ts';
 import { getState, toast } from '../data/store.ts';
 import { back, closeSheet, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
@@ -33,6 +33,7 @@ export function Sheet({ title, children, footer, dirty, className }: { title: st
     <dialog ref={ref} className={cx('sheet', className)} aria-labelledby={id} onCancel={(e: Event) => { e.preventDefault(); tryClose(); }}
       onClick={(e: { target: unknown }) => { if (e.target === ref.current) tryClose(); }}>
       <div className="sheet-box">
+        <i className="grab" aria-hidden="true" />
         <header className="sheet-head">
           <h2 id={id} className="sheet-title" tabIndex={-1}>{title}</h2>
           <IconButton icon="close" label="Stäng" onClick={tryClose} />
@@ -115,12 +116,16 @@ export function useAmount(initial: Ore | null | undefined) {
   return { text, setText, value: parseAmount(text) };
 }
 
-export function CategoryIcon({ id, size = 20 }: { id: string; size?: number }) {
-  return <span className="caticon"><Icon name={categoryOf(id, getState().data.settings.categories).icon} size={size} /></span>;
+/** Icon on a tinted tile. Colour is a second cue; the name always stands next to it. */
+export function Tile({ icon, color, big }: { icon: string; color: string; big?: boolean }) {
+  return <span className={cx('ictile', big && 'ictile-big')} style={{ '--c': color }}><Icon name={icon} size={big ? 32 : 22} /></span>;
+}
+export function CategoryIcon({ id, big }: { id: string; big?: boolean }) {
+  return <Tile icon={categoryOf(id, getState().data.settings.categories).icon} color={categoryColor(id)} big={big} />;
 }
 
 export function Page({ title, children, backTo, onBack, action }: { title: string; children: ReactNode; backTo?: string; onBack?: () => void; action?: ReactNode }) {
-  useEffect(() => { document.title = title === 'Hem' ? 'Bra koll' : `${title} – Bra koll`; }, [title]);
+  useEffect(() => { document.title = title === 'Bra koll' ? title : `${title} – Bra koll`; }, [title]);
   return (
     <main className="page">
       <header className={cx('page-head', backTo && 'page-sub')}>
@@ -146,10 +151,10 @@ export function Empty({ icon, title, text, children }: { icon: string; title: st
   return <div className="empty"><Icon name={icon} size={32} /><h2>{title}</h2><p>{text}</p>{children && <div className="empty-actions">{children}</div>}</div>;
 }
 
-export function LinkRow({ icon, title, text, value, onClick, tone }: { icon: string; title: string; text?: ReactNode; value?: ReactNode; onClick: () => void; tone?: 'bad' }) {
+export function LinkRow({ icon, title, text, value, onClick, tone, color }: { icon: string; title: string; text?: ReactNode; value?: ReactNode; onClick: () => void; tone?: 'bad'; color?: string }) {
   return (
     <button type="button" className={cx('linkrow', tone && 'linkrow-' + tone)} onClick={onClick}>
-      <Icon name={icon} />
+      <Tile icon={icon} color={tone === 'bad' ? '#ff8a7a' : color ?? '#3ddc97'} />
       <span className="linkrow-main"><b>{title}</b>{text && <small>{text}</small>}</span>
       {value !== undefined && <span className="linkrow-value">{value}</span>}
       <Icon name="right" size={18} />

@@ -45,14 +45,14 @@ function AddSheet() {
   return (
     <Sheet title="Lägg till" className="sheet-small">
       <div className="links">
-        <LinkRow icon="slip" title="Räkning" text="Hyra, el, abonnemang" onClick={pick(<BillForm />)} />
-        <LinkRow icon="qr" title="Skanna en faktura" text="QR-koden fyller i allt åt dig" onClick={pick(<ScanSheet />)} />
-        <LinkRow icon="paste" title="Klistra in en faktura" text="Appen hittar belopp, datum och OCR" onClick={pick(<PasteSheet />)} />
-        <LinkRow icon="list" title="Flera räkningar på en gång" text="Välj i en lista" onClick={() => { closeSheet(); go('kom-igang'); }} />
-        <LinkRow icon="wallet" title="Utgift" text="Något du har köpt" onClick={pick(<TxnForm />)} />
-        <LinkRow icon="coins" title="Lön eller annan återkommande inkomst" onClick={pick(<BillForm kind="income" />)} />
-        <LinkRow icon="gift" title="Engångsinkomst" text="Sålt något, fått tillbaka pengar" onClick={pick(<TxnForm kind="income" />)} />
-        <LinkRow icon="upload" title="Läs in från banken" text="CSV- eller Excel-fil" onClick={pick(<ImportSheet />)} />
+        <LinkRow icon="slip" color="#3ddc97" title="Räkning" text="Hyra, el, abonnemang" onClick={pick(<BillForm />)} />
+        <LinkRow icon="qr" color="#6ea8ff" title="Skanna en faktura" text="QR-koden fyller i allt åt dig" onClick={pick(<ScanSheet />)} />
+        <LinkRow icon="paste" color="#4fd1e8" title="Klistra in en faktura" text="Appen hittar belopp, datum och OCR" onClick={pick(<PasteSheet />)} />
+        <LinkRow icon="list" color="#ff7eb6" title="Flera räkningar på en gång" text="Välj i en lista" onClick={() => { closeSheet(); go('kom-igang'); }} />
+        <LinkRow icon="wallet" color="#ffbe3d" title="Utgift" text="Något du har köpt" onClick={pick(<TxnForm />)} />
+        <LinkRow icon="coins" color="#5fd48f" title="Lön eller annan återkommande inkomst" onClick={pick(<BillForm kind="income" />)} />
+        <LinkRow icon="gift" color="#ffa552" title="Engångsinkomst" text="Sålt något, fått tillbaka pengar" onClick={pick(<TxnForm kind="income" />)} />
+        <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="CSV- eller Excel-fil" onClick={pick(<ImportSheet />)} />
       </div>
     </Sheet>
   );

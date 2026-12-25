@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { allCategories, categoryOf, guessCategory, INCOME_IDS } from '../core/categories.ts';
+import { allCategories, categoryColor, categoryOf, guessCategory, INCOME_IDS } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, isISO, monthName, monthOf } from '../core/dates.ts';
-import { frequentBuys } from '../core/economy.ts';
-import { formatKr } from '../core/money.ts';
+import { frequentBuys, mineOf } from '../core/economy.ts';
+import { formatKr, shareOf } from '../core/money.ts';
 import type { Txn } from '../core/types.ts';
 import { remove, sameShop, saveTxn, saveTxnForAll, storePhoto } from '../data/actions.ts';
 import { useApp } from '../data/store.ts';
@@ -11,7 +11,7 @@ import { AmountField, Button, CategoryIcon, DateField, Empty, Page, pickFile, Se
 import { Icon } from './icons.tsx';
 import { Photos } from './photos.tsx';
 
-export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense' | 'income' }) {
+export function TxnForm({ txn, kind = 'expense', shared: startShared = false }: { txn?: Txn; kind?: 'expense' | 'income'; shared?: boolean }) {
   const { data, today } = useApp();
   const k = txn?.kind ?? kind;
   const a = useAmount(txn?.amount);
@@ -22,6 +22,10 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
   const [returnBy, setReturnBy] = useState<string>(txn?.returnBy ?? '');
   const [warranty, setWarranty] = useState<string>(txn?.warrantyUntil ?? '');
   const [more, setMore] = useState(!!(files.length || returnBy || warranty));
+  const [shared, setShared] = useState((txn?.share ?? 100) < 100 || startShared);
+  const [share, setShare] = useState(String(txn && (txn.share ?? 100) < 100 ? txn.share : 50));
+  const [who, setWho] = useState(txn?.shareWith || data.settings.partner);
+  const [payer, setPayer] = useState<'me' | 'other'>(txn?.payer ?? 'me');
   const [tried, setTried] = useState(false);
   const touched = useRef(false);
   const guess = useMemo(() => guessCategory(text, data.settings.rules)?.category, [text]);
@@ -31,11 +35,14 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
   const [all, setAll] = useState(true);
   const often = useMemo(() => (txn || k === 'income' ? [] : frequentBuys(data, today)), []);
   const err = a.value === null || a.value <= 0 ? 'Skriv ett belopp, till exempel 120' : null;
+  const badShare = shared && !(share.trim() && Number(share) >= 0 && Number(share) < 100);
+  const other = who.trim() || 'Den andra';
   const save = () => {
     setTried(true);
-    if (err || !isISO(date)) return;
+    if (err || badShare || !isISO(date)) return;
     closeSheet();
-    const v = { date, amount: a.value!, kind: k, category, text: text.trim(), hash: txn?.hash ?? null, files, returnBy: isISO(returnBy) ? returnBy : null, warrantyUntil: isISO(warranty) ? warranty : null };
+    const v = { date, amount: a.value!, kind: k, category, text: text.trim(), hash: txn?.hash ?? null, files, returnBy: isISO(returnBy) ? returnBy : null, warrantyUntil: isISO(warranty) ? warranty : null,
+      share: shared ? Math.round(Number(share)) : 100, shareWith: shared ? who.trim() : '', payer: shared ? payer : 'me' as const, settledOn: shared ? txn?.settledOn ?? null : null };
     void (txn && all && others.length ? saveTxnForAll(v, txn) : saveTxn(v, txn ?? null));
   };
   const touch = <T,>(f: (v: T) => void) => (v: T) => { touched.current = true; f(v); };
@@ -44,11 +51,17 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
       {txn && <Button kind="bad" icon="trash" onClick={() => { closeSheet(); void remove('txns', txn, txn.text || 'Posten'); }}>Ta bort</Button>}
       <Button kind="main" full={!txn} onClick={save}>{txn ? 'Spara' : k === 'income' ? 'Lägg till inkomst' : 'Lägg till utgift'}</Button></>}>
       <AmountField label="Belopp" value={a.text} onChange={touch(a.setText)} big error={tried || (a.text && a.value === null) ? err : null} />
-      {often.length > 0 && !text && <div className="chips chips-gap" role="group" aria-label="Köper ofta">{often.map((o) => <button key={o.text} type="button" className="chip" onClick={() => { touch(setText)(o.text); setPicked(o.category); }}><Icon name={categoryOf(o.category, data.settings.categories).icon} size={18} />{o.text}</button>)}</div>}
+      {often.length > 0 && !text && <div className="chips chips-gap" role="group" aria-label="Köper ofta">{often.map((o) => <button key={o.text} type="button" className="chip chip-cat" style={{ '--c': categoryColor(o.category) }} onClick={() => { touch(setText)(o.text); setPicked(o.category); }}><Icon name={categoryOf(o.category, data.settings.categories).icon} size={18} />{o.text}</button>)}</div>}
       <TextField label={k === 'income' ? 'Från' : 'Var eller vad?'} value={text} onChange={touch(setText)} placeholder={k === 'income' ? 'Sålde telefon' : 'Willys'} />
       <SelectField label="Kategori" value={category} onChange={touch(setPicked)} options={allCategories(data.settings.categories).filter((c) => INCOME_IDS.has(c.id) === (k === 'income')).map((c) => [c.id, c.name])} />
       {others.length > 0 && <Toggle label={`Ändra även ${others.length} ${others.length === 1 ? 'annat köp' : 'andra köp'} härifrån`} hint="Appen minns det till nästa gång du läser in från banken." value={all} onChange={setAll} />}
       <DateField label="Datum" value={date} onChange={touch(setDate)} />
+      {k === 'expense' && <Toggle label={data.settings.partner ? `Delas med ${data.settings.partner}` : 'Delas med någon'} value={shared} onChange={touch(setShared)} />}
+      {k === 'expense' && shared && <>
+        <SelectField label="Vem betalade?" value={payer} onChange={touch((v: string) => setPayer(v as 'me' | 'other'))} options={[['me', 'Jag'], ['other', other]]} />
+        <div className="pair"><TextField label="Med vem?" value={who} onChange={touch(setWho)} placeholder="Namn" /><TextField label="Din del i procent" value={share} onChange={touch(setShare)} inputMode="numeric" error={badShare && (tried || share.trim() !== '') ? 'Skriv 0 till 99' : null} hint={a.value && !badShare ? `${formatKr(shareOf(a.value, Number(share)))} av ${formatKr(a.value)}` : undefined} /></div>
+        {txn?.settledOn && <p className="note note-good"><Icon name="check" size={18} />Uppgjort {formatDate(txn.settledOn, today)}.</p>}
+      </>}
       {k === 'expense' && <>
         <button type="button" className="disclosure" aria-expanded={more} onClick={() => setMore(!more)}><Icon name={more ? 'down' : 'right'} size={18} />Kvitto, öppet köp och garanti</button>
         {more && <div className="more">
@@ -65,13 +78,13 @@ export function TxnForm({ txn, kind = 'expense' }: { txn?: Txn; kind?: 'expense'
 
 export function TxnRow({ t }: { t: Txn }) {
   const { today, data } = useApp();
-  const name = allCategories(data.settings.categories).find((c) => c.id === t.category)?.name ?? 'Övrigt';
+  const name = allCategories(data.settings.categories).find((c) => c.id === t.category)?.name ?? 'Övrigt', shared = (t.share ?? 100) < 100, theirs = t.payer === 'other';
   return (
     <li><button type="button" className="txn" onClick={() => openSheet(<TxnForm txn={t} />)}>
       <CategoryIcon id={t.category} />
       <span className="occ-text"><b>{t.text || name}</b><small>{formatDate(t.date, today)}{t.text ? `, ${name.toLowerCase()}` : ''}</small></span>
       {!!t.files?.length && <Icon name="slip" size={18} />}
-      <b className={cx('num', t.kind === 'income' && 'plus')}>{t.kind === 'income' ? '+' : ''}{formatKr(t.amount)}</b>
+      <span className="occ-sum"><b className={cx('num', t.kind === 'income' && 'plus')}>{t.kind === 'income' ? '+' : ''}{formatKr(theirs ? mineOf(t) : t.amount)}</b>{shared && <small className="num">{theirs ? `${t.shareWith || 'den andra'} betalade` : `din del ${formatKr(mineOf(t))}`}</small>}</span>
     </button></li>
   );
 }
@@ -85,7 +98,7 @@ export function TxnsPage() {
   const hits = q.trim() ? all.filter((t) => (t.text + ' ' + (names.get(t.category) ?? '')).toLowerCase().includes(q.trim().toLowerCase())) : all;
   const months = new Map<string, Txn[]>();
   for (const t of hits.slice(0, limit)) months.set(monthOf(t.date), [...(months.get(monthOf(t.date)) ?? []), t]);
-  const total = (l: Txn[]) => l.reduce((s, t) => s + (t.kind === 'expense' ? t.amount : 0), 0);
+  const total = (l: Txn[]) => l.reduce((s, t) => s + (t.kind === 'expense' ? mineOf(t) : 0), 0);
   return (
     <Page title="Utgifter och inkomster" backTo="mer">
       {!all.length

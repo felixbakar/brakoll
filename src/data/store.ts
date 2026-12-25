@@ -148,7 +148,9 @@ export async function boot(): Promise<void> {
   }
 }
 
-export async function enterDemo(data: Data): Promise<void> {
+export async function enterDemo(demo: Data): Promise<void> {
+  const { theme, themeChosen } = state.data.settings;
+  const data = { ...demo, settings: { ...demo.settings, theme, themeChosen } };
   await queue;
   await db.dropDatabase(db.DEMO_DB);
   await db.open(db.DEMO_DB);

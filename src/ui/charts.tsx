@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Forecast } from '../core/economy.ts';
 import { diffDays, formatDate, formatDateShort } from '../core/dates.ts';
 import { formatKr, formatKrRounded, formatNumber, type Ore } from '../core/money.ts';
+import { categoryColor } from '../core/categories.ts';
 import { useApp } from '../data/store.ts';
+import { CategoryIcon } from './parts.tsx';
 
 function useWidth(): [{ current: HTMLDivElement | null }, number] {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -50,7 +52,7 @@ export function ForecastChart({ f, floor, compact }: { f: Forecast; floor: Ore; 
   // Money moves in steps, so the line is drawn in steps too.
   let line = '';
   kr.forEach((v, i) => { line += i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0).toFixed(1)} ${Y(v).toFixed(1)}`; });
-  const lowI = f.points.indexOf(f.low);
+  const lowI = f.points.indexOf(f.low), gid = useId().replace(/[^a-z0-9]/gi, ''), zero = (Y(Math.max(y0, 0)) - top) / (H - top - bottom);
   const move = (e: { clientX: number; currentTarget: Element }) => {
     const r = e.currentTarget.getBoundingClientRect();
     setAt(Math.max(0, Math.min(n, Math.round(((e.clientX - r.left - labelW) / (w - labelW - 8)) * n))));
@@ -64,8 +66,12 @@ export function ForecastChart({ f, floor, compact }: { f: Forecast; floor: Ore; 
         onKeyDown={(e: KeyboardEvent) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setAt(Math.max(0, Math.min(n, (at ?? lowI) + (e.key === 'ArrowRight' ? 1 : -1)))); } }}>
         {T.map((t) => <g key={t}><line className={t === 0 ? 'axis' : 'grid'} x1={labelW} x2={w} y1={Y(t)} y2={Y(t)} /><text className="tick" x={labelW - 6} y={Y(t) + 4} textAnchor="end">{short(t)}</text></g>)}
         {floor > 0 && <line className="ref" x1={labelW} x2={w} y1={Y(floor / 100)} y2={Y(floor / 100)} />}
-        <path className="area" d={`${line}V${Y(Math.max(y0, 0))}H${X(0)}Z`} />
-        <path className="line" d={line} />
+        <defs>
+          <linearGradient id={gid + 'a'} gradientUnits="userSpaceOnUse" x1="0" y1={top} x2="0" y2={H - bottom}><stop offset="0" stopColor="var(--chart)" stopOpacity=".42" /><stop offset={zero} stopColor="var(--chart)" stopOpacity=".03" /><stop offset={zero} stopColor="var(--red)" stopOpacity=".05" /><stop offset="1" stopColor="var(--red)" stopOpacity=".4" /></linearGradient>
+          <linearGradient id={gid + 'l'} gradientUnits="userSpaceOnUse" x1="0" y1={top} x2="0" y2={H - bottom}><stop offset={zero} stopColor="var(--chart)" /><stop offset={zero} stopColor="var(--red)" /></linearGradient>
+        </defs>
+        <path d={`${line}V${Y(Math.max(y0, 0))}H${X(0)}Z`} fill={`url(#${gid}a)`} />
+        <path className="line" d={line} style={{ stroke: `url(#${gid}l)` }} />
         {labels.map((i, k) => <text key={i} className="tick" x={X(i)} y={H - 6} textAnchor={k === 0 ? 'start' : k === 2 ? 'end' : 'middle'}>{i === 0 ? 'i dag' : formatDateShort(f.points[i].date)}</text>)}
         <circle className={f.low.balance < 0 ? 'dot dot-bad' : 'dot'} cx={X(lowI)} cy={Y(f.low.balance / 100)} r="5" />
         {p && <><line className="cross" x1={X(at!)} x2={X(at!)} y1={top} y2={H - bottom} /><circle className="dot" cx={X(at!)} cy={Y(p.balance / 100)} r="5" /></>}
@@ -179,8 +185,9 @@ export function Bars({ data, onPick }: { data: BarItem[]; onPick?: (id: string) 
     <ul className="bars">
       {data.map((d) => (
         <li key={d.id}><button type="button" onClick={() => onPick?.(d.id)} disabled={!onPick}>
-          <span className="bars-name">{d.name}{d.note && <small>{d.note}</small>}</span><b className="num">{formatKrRounded(d.value)}</b>
-          <i style={{ width: `${Math.max(1, (d.value / max) * 100)}%` }} />
+          <CategoryIcon id={d.id} />
+          <span className="bars-main"><span className="bars-top"><span className="bars-name">{d.name}{d.note && <small>{d.note}</small>}</span><b className="num">{formatKrRounded(d.value)}</b></span>
+            <i style={{ width: `${Math.max(2, (d.value / max) * 100)}%`, '--c': categoryColor(d.id) }} /></span>
         </button></li>
       ))}
     </ul>

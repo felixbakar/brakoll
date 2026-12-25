@@ -58,7 +58,8 @@ export function readTxn(v: unknown): Txn | null {
   if (!r || !idOk(r.id) || !isISO(r.date)) return null;
   const amount = int(r.amount, 0, 0);
   if (!amount) return null;
-  return { ...(r as object), ...base(r), date: r.date, amount, kind: r.kind === 'income' ? 'income' : 'expense', category: str(r.category, 'ovrigt'), text: str(r.text), hash: typeof r.hash === 'string' ? r.hash : null, files: Array.isArray(r.files) ? r.files.filter(idOk) : [], returnBy: iso(r.returnBy), warrantyUntil: iso(r.warrantyUntil) };
+  return { ...(r as object), ...base(r), date: r.date, amount, kind: r.kind === 'income' ? 'income' : 'expense', category: str(r.category, 'ovrigt'), text: str(r.text), hash: typeof r.hash === 'string' ? r.hash : null, files: Array.isArray(r.files) ? r.files.filter(idOk) : [], returnBy: iso(r.returnBy), warrantyUntil: iso(r.warrantyUntil),
+    share: int(r.share, 100, 0, 100), shareWith: str(r.shareWith), payer: r.payer === 'other' && int(r.share, 100, 0, 100) < 100 ? 'other' : 'me', settledOn: iso(r.settledOn) };
 }
 
 export function readBudget(v: unknown): Budget | null {
@@ -77,7 +78,7 @@ export function readGoal(v: unknown): Goal | null {
 export function readLoan(v: unknown): Loan | null {
   const r = obj(v);
   if (!r || !idOk(r.id)) return null;
-  return { ...(r as object), ...base(r), name: str(r.name).trim() || 'Lån', balance: int(r.balance, 0, 0), asOf: iso(r.asOf) ?? localToday(), rate: num(r.rate, 0, 0, 1000), payment: int(r.payment, 0, 0), fee: int(r.fee, 0, 0) };
+  return { ...(r as object), ...base(r), name: str(r.name).trim() || 'Lån', balance: int(r.balance, 0, 0), asOf: iso(r.asOf) ?? localToday(), rate: num(r.rate, 0, 0, 1000), payment: int(r.payment, 0, 0), fee: int(r.fee, 0, 0), billId: idOk(r.billId) ? r.billId : null, at: int(r.at, 0, 0, 1e14) };
 }
 
 export function readSettings(v: unknown): Settings {
@@ -85,7 +86,7 @@ export function readSettings(v: unknown): Settings {
   const bal = obj(r.balance), lock = obj(r.lock);
   return {
     ...(r as object), ...base({ ...r, id: 'settings' }), id: 'settings',
-    theme: r.theme === 'light' || r.theme === 'dark' ? r.theme : 'auto', periodDay: int(r.periodDay, 1, 1, 28), soonDays: int(r.soonDays, 5, 0, 30),
+    theme: !r.themeChosen ? 'dark' : r.theme === 'light' || r.theme === 'dark' ? r.theme : 'auto', themeChosen: bool(r.themeChosen), periodDay: int(r.periodDay, 1, 1, 28), soonDays: int(r.soonDays, 5, 0, 30),
     balance: bal && isISO(bal.date) && typeof bal.amount === 'number' ? { amount: int(bal.amount, 0), date: bal.date, at: int(bal.at, 0, 0, 1e14) } : null,
     dailySpend: int(r.dailySpend, 0, 0), floor: int(r.floor, 0, 0),
     categories: (Array.isArray(r.categories) ? r.categories : []).map(obj).filter((c): c is Raw => !!c && idOk(c.id)).map((c) => ({ id: c.id as string, name: str(c.name, 'Kategori'), icon: str(c.icon, 'dots') })),

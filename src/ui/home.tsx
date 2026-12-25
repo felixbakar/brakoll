@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { isAutomatic, occurrences, overdue, type Occ } from '../core/bills.ts';
+import { isAutomatic, occurrences, overdue } from '../core/bills.ts';
 import { addDays, addMonthKey, formatDate, monthName, relative, type MonthKey } from '../core/dates.ts';
 import { forecast, insights, summarize, type Insight } from '../core/economy.ts';
 import { formatKr, formatKrRounded } from '../core/money.ts';
@@ -11,25 +11,14 @@ import { ForecastChart } from './charts.tsx';
 import { ImportSheet } from './import.tsx';
 import { InstallTip } from './install.tsx';
 import { RestoreSheet, backupAge } from './backup.tsx';
-import { OccList, OccSheet, PayRound, sumOf, whenText } from './occ.tsx';
-import { Button, cx, IconButton, Page, Section, Sheet } from './parts.tsx';
+import { OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
+import { Button, CategoryIcon, cx, IconButton, Page, Section, Sheet, Tile } from './parts.tsx';
+import { BillRing } from './rings.tsx';
+import { TxnForm } from './txn.tsx';
 import { go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
 
 const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
-
-/** One stub per bill: the month at a glance, and the shortest way to any of them. */
-export function Stubs({ list }: { list: Occ[] }) {
-  const { today } = useApp();
-  if (!list.length) return null;
-  return (
-    <ul className={cx('stubs', list.length > 14 && 'stubs-tight')} aria-label="Månadens räkningar">
-      {list.map((o) => (
-        <li key={o.id}><button type="button" className={cx('stub', 'stub-' + o.status)} aria-label={`${o.bill.name}, ${formatKr(o.amount)}, ${whenText(o, today)}`} onClick={() => openSheet(<OccSheet id={o.id} due={o.due} />)}>{o.status === 'paid' && <Icon name="check" size={14} />}</button></li>
-      ))}
-    </ul>
-  );
-}
 
 export function MonthNav({ value, onChange }: { value: MonthKey; onChange: (k: MonthKey) => void }) {
   const { today, data } = useApp();
@@ -98,35 +87,42 @@ export function HomePage() {
   const act = soon.filter((o) => !isAutomatic(o.bill)), auto = soon.filter((o) => isAutomatic(o.bill));
   const later = act.length || late.length ? [] : next.filter((o) => !isAutomatic(o.bill) && o.status === 'upcoming').slice(0, 3);
   const age = backupAge(data.settings.lastBackup);
+  const pay = [...late, ...act];
   return (
     <main className="page page-home">
-      <h1 className="sr">Bra koll</h1>
-      <div className="envelope" onTouchStart={swipe.start} onTouchEnd={swipe.end}>
-        <MonthNav value={key} onChange={setKey} />
-        <section className="slip hero" aria-label={monthName(key, today)}>
+      <header className="home-head"><h1>Bra koll</h1><MonthNav value={key} onChange={setKey} /></header>
+      <section className={cx('hero', done && 'hero-done')} aria-label={monthName(key, today)} onTouchStart={swipe.start} onTouchEnd={swipe.end}>
+        <BillRing list={sum.bills.filter((o) => o.status !== 'skipped')} onOpen={(o) => openSheet(<OccSheet id={o.id} due={o.due} />)}>
           {sum.activeCount === 0
-            ? <><p className="hero-label">Inga räkningar i {monthName(key, today)}</p><p className="hero-sum num">0 kr</p></>
+            ? <><span className="hero-label">Inga räkningar</span><b className="hero-sum num">0 kr</b><span className="hero-sub">i {monthName(key, today)}</span></>
             : <>
-              <p className="hero-label">{done ? 'Allt är betalt' : 'Kvar att betala'}</p>
-              <p className="hero-sum num">{formatKr(done ? sum.billTotal : sum.billLeft)}</p>
-              <p className="hero-sub">{sum.paidCount} av {sum.activeCount} betalda{done ? '' : `, totalt ${formatKr(sum.billTotal)}`}</p>
-              {done && <div className="stamp stamp-hero" aria-hidden="true"><b>Betalt</b><span>{monthName(key, today)}</span></div>}
-              <Stubs list={sum.bills.filter((o) => o.status !== 'skipped')} />
+              {done && <span className="hero-check"><Icon name="check" size={26} /></span>}
+              <span className="hero-label">{done ? 'Allt är betalt' : 'Kvar att betala'}</span>
+              <b className={cx('hero-sum num', formatKr(done ? sum.billTotal : sum.billLeft).length > 9 && 'hero-long')}>{formatKr(done ? sum.billTotal : sum.billLeft)}</b>
+              <span className="hero-sub">{sum.paidCount} av {sum.activeCount} betalda</span>
             </>}
-          {hasEconomy && <button type="button" className="tear" aria-label="Visa hur det räknas" onClick={() => openSheet(<MonthSheet period={key} />)}>
-            <div><small>{sum.left < 0 ? 'Fattas efter allt' : 'Över efter allt'}</small><b className={cx('num', sum.left < 0 && 'minus')}>{formatKrRounded(Math.abs(sum.left))}</b></div>
-            {sum.daysLeft > 0 && sum.left > 0 && key === now
-              ? <div><small>Per dag i {sum.daysLeft} {sum.daysLeft === 1 ? 'dag' : 'dagar'}</small><b className="num">{formatKrRounded(sum.perDay)}</b></div>
-              : <div><small>In denna månad</small><b className="num">{formatKrRounded(sum.income + sum.extraIncome)}</b></div>}
-          </button>}
-        </section>
-      </div>
+        </BillRing>
+        {hasEconomy && <button type="button" className="tear" aria-label="Visa hur det räknas" onClick={() => openSheet(<MonthSheet period={key} />)}>
+          <span><small>{sum.left < 0 ? 'Fattas efter allt' : 'Över efter allt'}</small><b className={cx('num', sum.left < 0 && 'minus')}>{formatKrRounded(Math.abs(sum.left))}</b></span>
+          {sum.daysLeft > 0 && sum.left > 0 && key === now
+            ? <span><small>Per dag i {sum.daysLeft} {sum.daysLeft === 1 ? 'dag' : 'dagar'}</small><b className="num">{formatKrRounded(sum.perDay)}</b></span>
+            : <span><small>In denna månad</small><b className="num">{formatKrRounded(sum.income + sum.extraIncome)}</b></span>}
+          <Icon name="right" size={18} />
+        </button>}
+      </section>
+
+      <nav className="quickbar" aria-label="Snabbval">
+        <button type="button" disabled={!pay.length} onClick={() => openSheet(<PayRound list={pay} />)}><Tile icon="check" color="#3ddc97" /><span>Betala{pay.length ? ` ${pay.length}` : ''}</span></button>
+        <button type="button" onClick={() => openSheet(<ScanSheet />)}><Tile icon="qr" color="#6ea8ff" /><span>Skanna</span></button>
+        <button type="button" onClick={() => openSheet(<TxnForm />)}><Tile icon="basket" color="#ffbe3d" /><span>Nytt köp</span></button>
+        <button type="button" onClick={() => openSheet(<ImportSheet />)}><Tile icon="bank" color="#b49bff" /><span>Bankfil</span></button>
+      </nav>
 
       <InstallTip />
 
       {late.length > 0 && <Section title={late.length === 1 ? 'Försenad räkning' : `${late.length} försenade räkningar`} aside={formatKr(sumOf(late))} tone="bad"><OccList list={late} /></Section>}
 
-      {act.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(act))}><OccList list={act} />{act.length + late.length > 1 && <Button full icon="right" onClick={() => openSheet(<PayRound list={[...late, ...act]} />)}>Betala {act.length + late.length} räkningar i tur och ordning</Button>}</Section>}
+      {act.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(act))}><OccList list={act} /></Section>}
       {later.length > 0 && <Section title="Härnäst" aside={relative(later[0].payBy, today)}><OccList list={later} /></Section>}
       {auto.length > 0 && <Section title="Dras av sig själv" aside={formatKr(sumOf(auto))}><OccList list={auto} /></Section>}
 
@@ -143,33 +139,39 @@ export function HomePage() {
   );
 }
 
+const TONE = { bad: '#ff8a7a', warn: '#ffbe3d', info: '#6ea8ff', good: '#3ddc97' };
+
 function Tips({ list }: { list: Insight[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? list : list.slice(0, 3);
   return <>
-    <ul className="tips">{shown.map((t) => <li key={t.id}><button type="button" className={'insight insight-' + t.tone} onClick={() => t.go && go(t.go.replace(/^bill\//, 'rakning/'))}><Icon name={t.tone === 'good' ? 'check' : t.tone === 'info' ? 'info' : 'warn'} /><span><b>{t.title}</b><small>{t.body}</small></span></button></li>)}</ul>
+    <ul className="tips">{shown.map((t) => <li key={t.id}><button type="button" className={'insight insight-' + t.tone} onClick={() => t.go && go(t.go.replace(/^bill\//, 'rakning/'))}><Tile icon={t.tone === 'good' ? 'check' : t.tone === 'info' ? 'info' : 'warn'} color={TONE[t.tone]} /><span><b>{t.title}</b><small>{t.body}</small></span></button></li>)}</ul>
     {list.length > 3 && !all && <Button full onClick={() => setAll(true)}>Visa {list.length - 3} till</Button>}
   </>;
+}
+
+/** The gauge half filled: what the empty page turns into. */
+function WelcomeRing() {
+  return <div className="welcome-ring" aria-hidden="true">{['boende', 'el', 'internet', 'streaming', 'forsakring'].map((c) => <CategoryIcon key={c} id={c} />)}</div>;
 }
 
 function Welcome() {
   const { today, demo } = useApp();
   return (
-    <Page title="Hem">
-      <div className="envelope envelope-welcome">
-        <section className="slip hero">
-          <h2 className="welcome-title">Lägg in dina räkningar</h2>
-          <p className="hero-sub">Sedan ser du varje månad vad som är betalt, vad som är kvar och när det ska betalas.</p>
-          <div className="welcome-actions">
-            <Button kind="main" full icon="list" onClick={() => go('kom-igang')}>Välj dina räkningar i en lista</Button>
-            <Button full icon="qr" onClick={() => openSheet(<ScanSheet />)}>Skanna QR-koden på fakturan</Button>
-            <Button full icon="upload" onClick={() => openSheet(<ImportSheet />)}>Läs in från banken</Button>
-          </div>
-        </section>
-      </div>
+    <Page title="Bra koll">
+      <section className="hero hero-welcome">
+        <WelcomeRing />
+        <h2 className="welcome-title">Lägg in dina räkningar</h2>
+        <p className="hero-sub">Sedan ser du varje månad vad som är betalt, vad som är kvar och när det ska betalas.</p>
+        <div className="welcome-actions">
+          <Button kind="main" full icon="list" onClick={() => go('kom-igang')}>Välj dina räkningar i en lista</Button>
+          <Button full icon="qr" onClick={() => openSheet(<ScanSheet />)}>Skanna QR-koden på fakturan</Button>
+          <Button full icon="upload" onClick={() => openSheet(<ImportSheet />)}>Läs in från banken</Button>
+        </div>
+      </section>
       <InstallTip />
       <div className="welcome-more">
-        {!demo && <button type="button" className="textlink" onClick={() => void enterDemo(demoData(today))}>Titta på ett exempel först</button>}
+        {!demo && <button type="button" className="textlink" onClick={() => void enterDemo(demoData(today)).then(() => scrollTo(0, 0))}>Titta på ett exempel först</button>}
         <button type="button" className="textlink" onClick={() => openSheet(<RestoreSheet />)}>Läs in en backup</button>
       </div>
       <p className="privacy"><Icon name="lock" size={18} />Allt sparas bara i den här telefonen. Appen kan inte skicka dina uppgifter någonstans.</p>

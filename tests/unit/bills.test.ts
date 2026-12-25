@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyTerm, estimate, lastHandled, nextOpen, occurrences, overdue, toAutoSettle, yearlyCost } from '../../src/core/bills.ts';
 import { bill, data, rec, recMap } from './helpers.ts';
-import { iOwe, balanceToday, billAccount, byCategory, forecast, insights, monthTotals, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
-import { balanceNow, payoffPlan } from '../../src/core/loans.ts';
+import { iOwe, balanceToday, billAccount, byCategory, forecast, insights, loanLeft, mineOf, monthTotals, openDebts, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
+import { balanceAfter, balanceNow, payoffPlan } from '../../src/core/loans.ts';
 import { toIcs } from '../../src/core/ics.ts';
 
 const T = '2026-12-25';
@@ -224,4 +224,24 @@ test('a payment on the same day as the balance counts only when it came later', 
 test('an unticked direct debit stays unticked', () => {
   const b = bill({ start: '2026-11-28', method: 'autogiro', autoMark: true });
   assert.equal(toAutoSettle([b], recMap(rec('b1', '2026-11-28', { status: null, held: true })), '2026-12-10').length, 0);
+});
+
+test('a loan follows the bill that pays it', () => {
+  const l = { id: 'a', createdAt: 0, updatedAt: 0, name: 'Bil', balance: kr(10000), rate: 12, fee: 0, payment: kr(1100), asOf: '2026-10-25', at: 1000, billId: 'b1' };
+  const b = bill({ id: 'b1', start: '2026-10-28', amount: kr(1100) }), d = data({ bills: [b], loans: [l] });
+  assert.equal(loanLeft(l, d, recMap(), T), kr(10000), 'nothing paid, nothing gone, whatever the calendar says');
+  const one = recMap(rec('b1', '2026-10-28', { amount: kr(1100), paidOn: '2026-11-24' }));
+  assert.equal(loanLeft(l, d, one, T), kr(10000) + Math.round((kr(10000) * 12 * 30) / 36500) - kr(1100), 'interest by the day until the payment');
+  assert.equal(loanLeft(l, d, recMap(rec('b1', '2026-10-28', { amount: kr(1100), paidOn: '2026-10-25', updatedAt: 500 })), T), kr(10000), 'a payment ticked off before the balance was typed in is already in it');
+  assert.equal(loanLeft(l, data({ loans: [l] }), one, T), balanceNow(l, T), 'without the bill it counts by the calendar');
+  assert.equal(balanceAfter(l, [{ date: '2026-10-26', amount: kr(20000) }, { date: '2026-11-26', amount: kr(1) }]), 0);
+});
+
+test('a shared purchase counts my part and is owed until settled', () => {
+  const t = (id: string, more: object) => ({ id, createdAt: 0, updatedAt: 0, date: '2026-12-20', amount: kr(300), kind: 'expense' as const, category: 'mat', text: id, share: 50, shareWith: 'Sam', ...more });
+  const mine = t('Pizza', { payer: 'me' }), theirs = t('Taxi', { payer: 'other', amount: kr(100) }), done = t('Bio', { payer: 'me', settledOn: '2026-12-21' });
+  const d = data({ txns: [mine, theirs, done] as never });
+  assert.equal(mineOf(mine as never), kr(150));
+  assert.deepEqual(openDebts(d, recMap(), T).map((x) => [x.name, x.amount]).sort(), [['Pizza', kr(150)], ['Taxi', -kr(50)]]);
+  assert.deepEqual(byCategory(d, recMap(), '2026-12-01', '2026-12-31', T), [{ id: 'mat', amount: kr(350), bills: 0 }]);
 });

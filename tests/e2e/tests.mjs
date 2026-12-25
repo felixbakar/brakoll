@@ -37,7 +37,7 @@ export const tests = [
     await has(page.locator('.hero'), '0 av 1 betalda');
     await go(page, 'rakningar');
     // 31 December is a bank holiday, so the last safe day is the 30th.
-    await has(row(page, 'Hyra'), 'Betala senast ons 30 dec');
+    await has(row(page, 'Hyra'), 'Senast 30 dec');
     await row(page, 'Hyra').getByRole('button', { name: /markera som betald/ }).click();
     await has(page.locator('main'), 'Betalda');
     await page.locator('.toast').getByRole('button', { name: 'Ångra' }).click();
@@ -64,8 +64,8 @@ export const tests = [
     await page.getByRole('button', { name: 'Lägg till 5' }).click();
     await has(page.locator('.hero'), 'Kvar att betala 7 450 kr');
     await saved(page); await page.reload(); await go(page, 'rakningar'); await page.getByRole('button', { name: 'Alla', exact: true }).click();
-    await has(page.locator('main'), 'Netflix Varje månad, nästa tis 5 jan');
-    await has(page.locator('main'), 'Hyra Varje månad, nästa tors 31 dec');
+    await has(page.locator('main'), 'Netflix Varje månad, nästa 5 jan');
+    await has(page.locator('main'), 'Hyra Varje månad, nästa 31 dec');
   }],
 
   ['a new price leaves paid months alone', async ({ page, url }) => {
@@ -140,7 +140,7 @@ export const tests = [
 
   ['the payment round takes the bills one by one', async ({ page, url }) => {
     await demo(page, url);
-    await page.getByRole('button', { name: /i tur och ordning/ }).click();
+    await page.getByRole('button', { name: 'Betala 5' }).click();
     await has(sheet(page), 'Räkning 1 av 5'); await has(sheet(page), 'Tandläkare');
     await sheet(page).getByRole('button', { name: 'Betald' }).click();
     await has(sheet(page), 'Elhandel');
@@ -406,6 +406,38 @@ export const tests = [
     await go(page, 'hem'); await has(page.locator('.hero'), 'Allt är betalt');
   }],
 
+  ['a shared purchase is owed until it is settled', async ({ page, url }) => {
+    await page.goto(url); await go(page, 'mer/delat');
+    await page.getByRole('button', { name: 'Dela ett köp' }).click();
+    const s = sheet(page);
+    await s.getByLabel('Belopp', { exact: true }).fill('300'); await s.getByLabel('Med vem?').fill('Sam');
+    await s.getByRole('button', { name: /^(Spara|Lägg till)/ }).last().click(); await page.waitForSelector('dialog', { state: 'detached' });
+    await has(page.locator('main'), 'Att få tillbaka 150 kr'); await has(page.locator('main .txn').first(), '+150 kr');
+    await go(page, 'mer/utgifter'); await has(page.locator('main'), '150 kr');
+    await go(page, 'mer/delat'); await page.getByRole('button', { name: 'Allt återbetalt' }).click();
+    await has(page.locator('main'), 'Allt är uppgjort'); await saved(page);
+    await page.reload(); await has(page.locator('main'), 'Allt är uppgjort');
+  }],
+
+  ['a loan shrinks when its bill is paid', async ({ page, url }) => {
+    await page.goto(url); await go(page, 'mer/lan');
+    await page.getByRole('button', { name: 'Lägg till lån' }).click();
+    const s = sheet(page);
+    await s.getByLabel('Namn').fill('Billån'); await s.getByLabel('Kvar att betala i dag').fill('5000'); await s.getByLabel('Betalar per månad').fill('1000');
+    await s.getByLabel('Vilken räkning betalar lånet?').selectOption('ny'); await s.getByLabel('Nästa betalning').fill('2026-12-28');
+    await s.getByRole('button', { name: /^(Spara|Lägg till)/ }).last().click(); await page.waitForSelector('dialog', { state: 'detached' });
+    await has(page.locator('main'), 'Kvar totalt 5 000 kr');
+    await go(page, 'hem'); await row(page, 'Billån').locator('.punch').click(); await saved(page);
+    await go(page, 'mer/lan'); await has(page.locator('main'), 'Kvar totalt 4 000 kr');
+  }],
+
+  ['the app starts dark and remembers another choice', async ({ page, url }) => {
+    await page.goto(url);
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    await go(page, 'mer/installningar'); await page.getByRole('button', { name: 'Ljust' }).click(); await saved(page); await page.reload(); await page.waitForSelector('main');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+  }],
+
   ['iPhone users are told to use the home screen', async ({ page, url }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }));
     await page.goto(url);
@@ -429,7 +461,7 @@ export const tests = [
     await p.goto(link);
     await has(p.locator('main'), 'Hyra'); await has(p.locator('main'), 'din del 3 225 kr');
     await p.getByRole('button', { name: 'Lägg till 2 räkningar' }).click();
-    await has(p.locator('main'), 'Hyra Betala senast mån 28 dec 3 225 kr till den andra');
+    await has(p.locator('main'), 'Hyra Senast 28 dec 3 225 kr till den andra');
     // The same link pasted into the app, as from a home screen icon.
     await add(p, 'Klistra in'); await sheet(p).getByLabel('Text från fakturan').fill('Kolla här ' + link);
     await sheet(p).getByRole('button', { name: 'Fortsätt' }).click();
@@ -476,7 +508,7 @@ export const tests = [
     await page.locator('.tear').click();
     await has(sheet(page), 'Räkningar, din del'); await has(sheet(page).locator('.sumup-total'), left.slice(0, 4));
     await page.keyboard.press('Escape');
-    const swipe = (from, to) => page.evaluate(([a, b]) => { const el = document.querySelector('.envelope'), t = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 200 })]; el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, changedTouches: t(a), touches: t(a) })); el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: t(b) })); }, [from, to]);
+    const swipe = (from, to) => page.evaluate(([a, b]) => { const el = document.querySelector('.hero'), t = (x) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: 200 })]; el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, changedTouches: t(a), touches: t(a) })); el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: t(b) })); }, [from, to]);
     await swipe(300, 120); await has(page.locator('.monthnav'), 'Januari 2027');
     await swipe(120, 300); await swipe(120, 300); await has(page.locator('.monthnav'), 'November');
     await swipe(10, 300); await has(page.locator('.monthnav'), 'November');
@@ -546,8 +578,8 @@ export const tests = [
     }
   }, { width: 320 }],
 
-  ['text is readable against its background', async ({ page, url }) => contrast(page, url)],
-  ['text is readable in dark mode', async ({ page, url }) => contrast(page, url), { dark: true }],
+  ['text is readable against its background', async ({ page, url }) => contrast(page, url, 'Ljust')],
+  ['text is readable in dark mode', async ({ page, url }) => contrast(page, url, 'Mörkt')],
 
   ['works offline after the first visit', async ({ page, context, url }) => {
     await page.goto(url);
@@ -578,12 +610,23 @@ export const tests = [
   }, { sw: true, clock: false, only: 'chromium' }],
 ];
 
-async function contrast(page, url) {
-  await demo(page, url);
+async function contrast(page, url, theme) {
+  await demo(page, url); await go(page, 'mer/installningar'); await page.getByRole('button', { name: theme }).click(); await page.waitForFunction((t) => document.documentElement.dataset.theme === t, theme === 'Ljust' ? 'light' : 'dark');
   const check = () => page.evaluate(() => {
     const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
     const rgb = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
     const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const over = (c, under) => c.slice(0, 3).map((v, i) => (v * c[3] + under[i] * (255 - c[3])) / 255);
+    const css = getComputedStyle(document.documentElement), page = ['--bg', '--glow'].map((v) => rgb(css.getPropertyValue(v)));
+    // Every colour that can end up behind the text: see-through layers are mixed, both ends of a gradient count.
+    const behind = (e) => {
+      if (!e || e === document.body) return page;
+      if (e.matches('dialog')) return [rgb(css.getPropertyValue('--sheet'))];
+      const cs = getComputedStyle(e), c = rgb(cs.backgroundColor), stops = [...new Set(cs.backgroundImage.match(/(?:rgba?|color|oklab)\([^)]*\)/g) ?? [])].map(rgb);
+      let under = c[3] > 250 ? [c] : behind(e.parentElement);
+      if (c[3] && c[3] <= 250) under = under.map((u) => over(c, u));
+      return stops.length ? stops.flatMap((g) => under.map((u) => over(g, u))) : under;
+    };
     const out = new Set();
     const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document;
     const walker = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT);
@@ -592,10 +635,7 @@ async function contrast(page, url) {
       if (!walker.currentNode.data.trim() || !el || el.closest('svg, .sr, :disabled, .cal-out') || !el.getClientRects().length) continue;
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden') continue;
-      let bg = null;
-      for (let e = el; e && !bg; e = e.parentElement) { if (e.classList.contains('envelope')) { bg = rgb(getComputedStyle(e, '::before').backgroundColor); break; } const c = rgb(getComputedStyle(e).backgroundColor); if (c[3] > 250) bg = c; }
-      bg ??= rgb(getComputedStyle(document.documentElement).backgroundColor);
-      const a = lum(rgb(cs.color)), b = lum(bg), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      const fg = rgb(cs.color), k = Math.min(...behind(el).map((bg) => { const a = lum(fg), b = lum(bg); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }));
       const px = parseFloat(cs.fontSize), large = px >= 24 || (px >= 18.6 && Number(cs.fontWeight) >= 700);
       if (k < (large ? 3 : 4.5)) out.add(`${k.toFixed(2)} "${walker.currentNode.data.trim().slice(0, 30)}" ${el.className}`);
     }

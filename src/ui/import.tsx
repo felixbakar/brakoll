@@ -8,7 +8,7 @@ import { readXlsx } from '../core/xlsx.ts';
 import { importBank, knownHashes } from '../data/actions.ts';
 import { getState, useApp } from '../data/store.ts';
 import { BillForm } from './bill-form.tsx';
-import { Button, cx, Section, Sheet, pickFile } from './parts.tsx';
+import { Button, CategoryIcon, cx, Section, Sheet, pickFile } from './parts.tsx';
 import { closeSheet, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
 
@@ -75,17 +75,16 @@ export function ImportSheet() {
   return (
     <Sheet title="Stämmer det här?" dirty={() => true} footer={<Button kind="main" full disabled={!pays.length && !txns.length} onClick={save}>Läs in {pays.length + txns.length} rader</Button>}>
       {p.matches.length > 0 && <Section title={`${p.matches.length} ${p.matches.length === 1 ? 'räkning' : 'räkningar'} hittades`}>
-        <ul className="occs">{p.matches.map((m) => { const on = !offPay.has(m.row.hash); return <li key={m.row.hash} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}><button type="button" className="punch" aria-pressed={on} aria-label={`${m.occ.bill.name}, bocka av`} onClick={() => flip(offPay, setOffPay, m.row.hash)}>{on && <Icon name="check" size={18} />}</button><span className="occ-main"><span className="occ-text"><b>{m.occ.bill.name}</b><small>{m.row.text}, {formatDate(m.row.date, today)}</small></span><b className="num">{formatKr(Math.abs(m.row.amount))}</b></span></li>; })}</ul>
+        <ul className="occs">{p.matches.map((m) => { const on = !offPay.has(m.row.hash); return <li key={m.row.hash} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}><span className="occ-main"><CategoryIcon id={m.occ.bill.category} /><span className="occ-text"><b>{m.occ.bill.name}</b><small>{m.row.text}, {formatDate(m.row.date, today)}</small></span><b className="num">{formatKr(Math.abs(m.row.amount))}</b></span><button type="button" className="punch" aria-pressed={on} aria-label={`${m.occ.bill.name}, bocka av`} onClick={() => flip(offPay, setOffPay, m.row.hash)}><Icon name="check" size={18} /></button></li>; })}</ul>
       </Section>}
       {p.recurring.length > 0 && <Section title="Ser ut som räkningar"><p className="sheet-text">De här återkommer varje månad men finns inte bland dina räkningar.</p>
         <ul className="occs">{p.recurring.map((r) => <li key={r.text}><button type="button" className="txn" onClick={() => addRecurring(r)}><Icon name="plus" /><span className="occ-text"><b>{r.text}</b><small>Runt den {nthDay(r.day)}, {r.count} månader i rad</small></span><b className="num">{formatKr(r.amount)}</b></button></li>)}</ul>
       </Section>}
       {p.rest.length > 0 && <Section title={`${p.rest.length} övriga rader`} aside={<button type="button" className="textlink" onClick={() => setOffTx(offTx.size ? new Set() : new Set(p.rest.map((r) => r.hash)))}>{offTx.size ? 'Välj alla' : 'Välj inga'}</button>}>
         <ul className="occs">{p.rest.slice(0, limit).map((r) => { const on = !offTx.has(r.hash); return (
-          <li key={r.hash} className={cx('occ', 'imp', on ? 'occ-paid' : 'occ-upcoming')}><button type="button" className="punch" aria-pressed={on} aria-label={`${r.text}, ta med`} onClick={() => flip(offTx, setOffTx, r.hash)}>{on && <Icon name="check" size={18} />}</button>
-            <span className="occ-main"><span className="occ-text"><b>{r.text}</b><small>{formatDate(r.date, today)}</small>
+          <li key={r.hash} className={cx('occ', 'imp', on ? 'occ-paid' : 'occ-upcoming')}><span className="occ-main"><CategoryIcon id={cat(r)} /><span className="occ-text"><b>{r.text}</b><small>{formatDate(r.date, today)}</small>
               <select aria-label={`Kategori för ${r.text}`} value={cat(r)} onChange={(e: { target: HTMLSelectElement }) => setCats(new Map(cats).set(r.hash, e.target.value))}>{all.filter((c) => INCOME_IDS.has(c.id) === r.amount > 0).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></span>
-              <b className={cx('num', r.amount > 0 && 'plus')}>{r.amount > 0 ? '+' : ''}{formatKr(Math.abs(r.amount))}</b></span></li>); })}</ul>
+              <b className={cx('num', r.amount > 0 && 'plus')}>{r.amount > 0 ? '+' : ''}{formatKr(Math.abs(r.amount))}</b></span><button type="button" className="punch" aria-pressed={on} aria-label={`${r.text}, ta med`} onClick={() => flip(offTx, setOffTx, r.hash)}><Icon name="check" size={18} /></button></li>); })}</ul>
         {p.rest.length > limit && <Button full onClick={() => setLimit(limit + 200)}>Visa fler</Button>}
       </Section>}
       {!p.matches.length && !p.rest.length && <p className="lead">Allt i filen finns redan i appen.</p>}

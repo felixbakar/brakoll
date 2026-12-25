@@ -7,7 +7,7 @@ import { describeRule } from '../core/recurrence.ts';
 import { packBills, shareLink, unpackBills, type Incoming } from '../core/share.ts';
 import type { Bill } from '../core/types.ts';
 import { commit, fresh, getState, useApp } from '../data/store.ts';
-import { Button, copyText, cx, Empty, Page, Section } from './parts.tsx';
+import { Button, CategoryIcon, copyText, cx, Empty, Page, Section } from './parts.tsx';
 import { Icon } from './icons.tsx';
 import { installed } from './pwa.ts';
 import { go } from './shell.ts';
@@ -46,9 +46,9 @@ export function ReceivePage({ code }: { code: string }) {
       <Section title={list.length === 1 ? 'En räkning' : `${list.length} räkningar`}>
         <ul className="occs">{list.map((b, i) => { const on = !off.has(i), t = b.terms[0]; return (
           <li key={i} className={cx('occ', on ? 'occ-paid' : 'occ-upcoming')}>
-            <button type="button" className="punch" aria-pressed={on} aria-label={`${b.name}, ta med`} onClick={() => { const n = new Set(off); if (on) n.add(i); else n.delete(i); setOff(n); }}>{on && <Icon name="check" size={18} />}</button>
-            <span className="occ-main"><span className="occ-text"><b>{b.name}</b><small>{describeRule(t.unit, t.every)}, nästa {formatDate(t.start, today)}, {categoryOf(b.category, []).name.toLowerCase()}{have.has(b.name.toLowerCase()) ? '. Du har redan en med det namnet' : ''}</small></span>
+            <span className="occ-main"><CategoryIcon id={b.category} /><span className="occ-text"><b>{b.name}</b><small>{describeRule(t.unit, t.every)}, nästa {formatDate(t.start, today)}, {categoryOf(b.category, []).name.toLowerCase()}{have.has(b.name.toLowerCase()) ? '. Du har redan en med det namnet' : ''}</small></span>
               <span className="occ-sum"><b className="num">{formatKr(t.amount)}</b>{b.share < 100 && <small className="num">{b.payer === 'other' ? 'din del ' + formatKr(shareOf(t.amount, b.share)) : `din del ${b.share} %`}</small>}</span></span>
+            <button type="button" className="punch" aria-pressed={on} aria-label={`${b.name}, ta med`} onClick={() => { const n = new Set(off); if (on) n.add(i); else n.delete(i); setOff(n); }}><Icon name="check" size={18} /></button>
           </li>); })}</ul>
       </Section>
       <div className="stack"><Button kind="main" full icon="plus" disabled={!chosen.length || demo} onClick={save}>{chosen.length === 1 ? 'Lägg till räkningen' : `Lägg till ${chosen.length} räkningar`}</Button><Button full onClick={() => go('hem')}>Inte nu</Button></div>

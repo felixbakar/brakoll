@@ -2,6 +2,7 @@ import { applyTerm, lastHandled, occId, sameTerm, toAutoSettle, type Occ } from 
 import type { ISO } from '../core/dates.ts';
 import type { Ore } from '../core/money.ts';
 import { ruleKey } from '../core/categories.ts';
+import type { Debt } from '../core/economy.ts';
 import type { BankRow } from '../core/bankfile.ts';
 import type { Bill, Entity, Rec, Term, Txn } from '../core/types.ts';
 import { commit, fresh, getState, newId, stamp, toast, type Change } from './store.ts';
@@ -27,14 +28,14 @@ export function editOcc(o: Occ, patch: { amount?: Ore; due?: ISO; note?: string;
 export function payMany(list: Occ[]) {
   return commit(list.map((o) => recChange(o, { status: 'paid', paidOn: getState().today, amount: o.amount, due: o.due, auto: false })), `${list.length} räkningar betalda`);
 }
-export function settle(list: Occ[]) {
-  return commit(list.map((o) => recChange(o, { settledOn: getState().today })), 'Markerat som återbetalt');
-}
-
 /** Squares things with one person: what they owed is paid back, my parts are sent. */
-export function settleAll(owed: Occ[], debts: Occ[]) {
+export function settleDebts(list: Debt[]) {
   const today = getState().today;
-  return commit([...owed.map((o) => recChange(o, { settledOn: today })), ...debts.map((o) => recChange(o, { status: 'paid', paidOn: today, amount: o.amount, due: o.due, auto: false, approx: false }))], 'Allt är uppgjort');
+  return commit(list.map((x): Change => {
+    if (x.txn) return { table: 'txns', value: { ...x.txn, settledOn: today } };
+    const o = x.occ!;
+    return recChange(o, x.amount > 0 ? { settledOn: today } : { status: 'paid', paidOn: today, amount: o.amount, due: o.due, auto: false, approx: false, held: false });
+  }), list.length === 1 ? `${list[0].name} är uppgjort` : 'Allt är uppgjort');
 }
 
 /** Direct debits and salaries mark themselves on the bank day the money moves. */

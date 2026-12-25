@@ -2,6 +2,18 @@
 
 Newest version first.
 
+## 2.0.0 – 2026-12-25
+
+- A new look throughout. Dark by default, one colour and icon per category, a floating menu, larger figures and a new app icon. Light and automatic are still in the settings.
+- The start page shows the month as a ring with one segment per bill. Tap a segment to open the bill. The ring lights up when everything is paid.
+- Buttons on the start page for paying, scanning, adding a purchase and reading a bank file.
+- Budgets and savings goals are round meters, and categories are shown as a ring.
+- The forecast line turns red below zero.
+- A loan can be linked to the bill that pays it, and shrinks when that bill is ticked off.
+- Purchases can be shared, not only bills. The page Delat med andra nets everything between two people.
+- Shorter dates in the lists, and a layout for phones as narrow as 320 pixels.
+- Fixed: opening the example could leave the page scrolled down.
+
 ## 1.7.1 – 2026-12-25
 
 - Pasted invoices: reads headings with the values on the row below, ignores invoice and customer numbers as amounts, understands "den 27", and no longer takes words such as "Påminnelse" for the sender. Twelve invoice layouts are now permanent tests.

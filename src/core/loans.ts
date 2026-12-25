@@ -1,4 +1,4 @@
-import { addMonthKey, addMonths, monthOf, type ISO, type MonthKey } from './dates.ts';
+import { addMonthKey, addMonths, diffDays, monthOf, type ISO, type MonthKey } from './dates.ts';
 import type { Ore } from './money.ts';
 import type { Loan } from './types.ts';
 
@@ -6,6 +6,17 @@ import type { Loan } from './types.ts';
 export function balanceNow(l: Loan, today: ISO): Ore {
   let bal = l.balance;
   for (let i = 1; bal > 0 && i < 1200 && addMonths(l.asOf, i) <= today; i++) bal = Math.max(0, bal + Math.round(bal * l.rate / 100 / 12) + l.fee - l.payment);
+  return bal;
+}
+
+/** The balance after the payments that really were made, with interest by the day between them. */
+export function balanceAfter(l: Loan, payments: { date: ISO; amount: Ore }[]): Ore {
+  let bal = l.balance, last = l.asOf;
+  for (const p of [...payments].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (bal <= 0) return 0;
+    bal = Math.max(0, bal + Math.round((bal * l.rate * Math.max(0, diffDays(last, p.date))) / 36_500) + l.fee - p.amount);
+    last = p.date;
+  }
   return bal;
 }
 

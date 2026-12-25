@@ -1,53 +1,56 @@
 import { useMemo, useState } from 'react';
 import { cashPart, currentTerm, nextOpen, occurrences, yearlyCost } from '../core/bills.ts';
-import { allCategories, categoryOf, INCOME_IDS } from '../core/categories.ts';
-import { addDays, addMonths, diffDays, formatDate, isISO, monthName } from '../core/dates.ts';
-import { billAccount, goalSaved, iOwe, owedToMe, summarize } from '../core/economy.ts';
+import { allCategories, categoryColor, categoryOf, INCOME_IDS } from '../core/categories.ts';
+import { addMonths, diffDays, formatDate, isISO, monthName, nextWithDay } from '../core/dates.ts';
+import { billAccount, goalSaved, loanLeft, mineOf, openDebts, type Debt, summarize } from '../core/economy.ts';
 import { toIcs } from '../core/ics.ts';
-import { balanceNow, describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
+import { describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
 import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
 import { describeRule } from '../core/recurrence.ts';
+import { readBill } from '../core/validate.ts';
 import type { Bill, Entity, Goal, Loan } from '../core/types.ts';
-import { patchBill, pay, remove, restore, setBudget, settle, settleAll } from '../data/actions.ts';
+import { patchBill, remove, restore, setBudget, settleDebts } from '../data/actions.ts';
 import { commit, fresh, newId, toast, updateSettings, useApp } from '../data/store.ts';
 import { BillLine } from './bills.tsx';
 import { DebtChart } from './charts.tsx';
-import { AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Meter, Page, Section, Segments, SelectField, Sheet, TextField, useAmount } from './parts.tsx';
+import { AmountField, Button, CategoryIcon, copyText, cx, DateField, Empty, giveFile, LinkRow, Page, Section, Segments, SelectField, Sheet, TextField, useAmount } from './parts.tsx';
 import { closeSheet, go, openSheet } from './shell.ts';
 import { ImportSheet } from './import.tsx';
+import { TxnForm } from './txn.tsx';
+import { Gauge } from './rings.tsx';
 import { sendBills } from './share.tsx';
 import { Icon } from './icons.tsx';
 
 export function MorePage() {
   const { data, recs, today } = useApp();
   const subs = data.bills.filter((b) => b.subscription && !b.deletedAt && !b.paused && nextOpen(b, recs, today));
-  const owed = owedToMe(data, recs, today).reduce((s, x) => s + x.amount, 0);
-  const debt = data.loans.filter((l) => !l.deletedAt).reduce((s, l) => s + balanceNow(l, today), 0);
+  const owed = openDebts(data, recs, today).reduce((s, x) => s + x.amount, 0);
+  const debt = data.loans.filter((l) => !l.deletedAt).reduce((s, l) => s + loanLeft(l, data, recs, today), 0);
   const saved = data.goals.filter((g) => !g.deletedAt).reduce((s, g) => s + goalSaved(g), 0);
   const trash = [...data.bills, ...data.txns, ...data.goals, ...data.loans].filter((x) => x.deletedAt && x.deletedAt > Date.now() - 60 * 864e5).length;
   return (
     <Page title="Mer">
       <Section title="Pengar">
         <div className="links">
-          <LinkRow icon="wallet" title="Utgifter och inkomster" text="Köp, matkassar och annat" onClick={() => go('mer/utgifter')} />
-          <LinkRow icon="slip" title="Kvitton och garantier" text="Öppet köp och reklamation" onClick={() => go('mer/kvitton')} />
-          <LinkRow icon="repeat" title="Abonnemang" value={subs.length ? `${formatKrRounded(subs.reduce((s, b) => s + yearlyCost(b, today), 0))} per år` : undefined} onClick={() => go('mer/abonnemang')} />
-          <LinkRow icon="target" title="Budget" text="Gräns per kategori" onClick={() => go('mer/budget')} />
-          <LinkRow icon="coins" title="Sparmål" value={saved ? formatKrRounded(saved) : undefined} onClick={() => go('mer/sparmal')} />
-          <LinkRow icon="percent" title="Lån" value={debt ? formatKrRounded(debt) : undefined} onClick={() => go('mer/lan')} />
-          <LinkRow icon="people" title="Delade räkningar" value={owed ? `Få ${formatKrRounded(owed)}` : undefined} onClick={() => go('mer/delat')} />
-          <LinkRow icon="calendar" title="Årskoll" text="Hela året på en sida" onClick={() => go('mer/arskoll')} />
-          <LinkRow icon="bank" title="Räkningskonto" text="Lika mycket varje månad" onClick={() => go('mer/rakningskonto')} />
+          <LinkRow icon="wallet" color="#ffbe3d" title="Utgifter och inkomster" text="Köp, matkassar och annat" onClick={() => go('mer/utgifter')} />
+          <LinkRow icon="slip" color="#7cc4ff" title="Kvitton och garantier" text="Öppet köp och reklamation" onClick={() => go('mer/kvitton')} />
+          <LinkRow icon="repeat" color="#ff7eb6" title="Abonnemang" value={subs.length ? `${formatKrRounded(subs.reduce((s, b) => s + yearlyCost(b, today), 0))} per år` : undefined} onClick={() => go('mer/abonnemang')} />
+          <LinkRow icon="target" color="#ffa552" title="Budget" text="Gräns per kategori" onClick={() => go('mer/budget')} />
+          <LinkRow icon="coins" color="#5fd48f" title="Sparmål" value={saved ? formatKrRounded(saved) : undefined} onClick={() => go('mer/sparmal')} />
+          <LinkRow icon="percent" color="#ff8a7a" title="Lån" value={debt ? formatKrRounded(debt) : undefined} onClick={() => go('mer/lan')} />
+          <LinkRow icon="people" color="#b49bff" title="Delat med andra" value={owed > 0 ? `Få ${formatKrRounded(owed)}` : owed < 0 ? `Betala ${formatKrRounded(-owed)}` : undefined} onClick={() => go('mer/delat')} />
+          <LinkRow icon="calendar" color="#4fd1e8" title="Årskoll" text="Hela året på en sida" onClick={() => go('mer/arskoll')} />
+          <LinkRow icon="bank" color="#a9b8d4" title="Räkningskonto" text="Lika mycket varje månad" onClick={() => go('mer/rakningskonto')} />
         </div>
       </Section>
       <Section title="Verktyg">
         <div className="links">
-          <LinkRow icon="upload" title="Läs in från banken" text="Bocka av räkningar från en CSV- eller Excel-fil" onClick={() => openSheet(<ImportSheet />)} />
-          <LinkRow icon="bell" title="Påminnelser" text="Lägg räkningarna i telefonens kalender" onClick={() => go('mer/paminnelser')} />
-          <LinkRow icon="download" title="Backup" onClick={() => go('mer/backup')} />
-          <LinkRow icon="gear" title="Inställningar" text="Tema, kodlås, löneperiod" onClick={() => go('mer/installningar')} />
-          <LinkRow icon="trash" title="Papperskorg" value={trash || undefined} onClick={() => go('mer/papperskorg')} />
+          <LinkRow icon="upload" color="#b49bff" title="Läs in från banken" text="Bocka av räkningar från en CSV- eller Excel-fil" onClick={() => openSheet(<ImportSheet />)} />
+          <LinkRow icon="bell" color="#ffd15c" title="Påminnelser" text="Lägg räkningarna i telefonens kalender" onClick={() => go('mer/paminnelser')} />
+          <LinkRow icon="download" color="#3ddc97" title="Backup" onClick={() => go('mer/backup')} />
+          <LinkRow icon="gear" color="#a9b8d4" title="Inställningar" text="Tema, kodlås, löneperiod" onClick={() => go('mer/installningar')} />
+          <LinkRow icon="trash" color="#a5b8b1" title="Papperskorg" value={trash || undefined} onClick={() => go('mer/papperskorg')} />
         </div>
       </Section>
     </Page>
@@ -68,8 +71,8 @@ export function SubsPage() {
         <div className="tiles"><div className="tile"><small>Per år</small><b className="num">{formatKrRounded(total)}</b></div><div className="tile"><small>Per månad</small><b className="num">{formatKrRounded(total / 12)}</b></div></div>
         <Section title="Vad kan du vara utan?"><p className="sheet-text">Bocka i det du funderar på att säga upp.</p>
           <ul className="occs">{subs.map((b) => { const on = cut.has(b.id), t = currentTerm(b, today); return <li key={b.id} className={cx('occ', on && 'occ-cut')}>
-            <button type="button" className="punch" aria-pressed={on} aria-label={`Räkna på att säga upp ${b.name}`} onClick={() => { const n = new Set(cut); if (on) n.delete(b.id); else n.add(b.id); setCut(n); }}>{on && <Icon name="close" size={16} />}</button>
-            <button type="button" className="occ-main" onClick={() => go('rakning/' + b.id)}><span className="occ-text"><b>{b.name}</b><small>{formatKr(cashPart(b, t.amount))} {describeRule(t.unit, t.every).toLowerCase()}</small></span><span className="occ-sum"><b className="num">{formatKrRounded(yearlyCost(b, today))}</b><small>per år</small></span></button></li>; })}</ul>
+            <button type="button" className="occ-main" onClick={() => go('rakning/' + b.id)}><CategoryIcon id={b.category} /><span className="occ-text"><b>{b.name}</b><small>{formatKr(cashPart(b, t.amount))} {describeRule(t.unit, t.every).toLowerCase()}</small></span><span className="occ-sum"><b className="num">{formatKrRounded(yearlyCost(b, today))}</b><small>per år</small></span></button>
+            <button type="button" className="punch" aria-pressed={on} aria-label={`Räkna på att säga upp ${b.name}`} onClick={() => { const n = new Set(cut); if (on) n.delete(b.id); else n.add(b.id); setCut(n); }}><Icon name="close" size={16} /></button></li>; })}</ul>
           <div aria-live="polite">{saving > 0 && <p className="note note-good"><Icon name="check" size={18} /><span>Säger du upp {cut.size === 1 ? 'det' : `de ${cut.size}`} sparar du <b className="num">{formatKrRounded(saving)}</b> om året, {formatKrRounded(saving / 12)} i månaden.{bound.length > 0 && ` Tänk på att ${bound.map((b) => b.name).join(' och ')} har bindningstid.`}</span></p>}</div>
         </Section>
         {binding.length > 0 && <Section title="Bindningstid">{<ul className="occs">{binding.map((b) => { const last = addMonths(b.bindingUntil!, -(b.noticeMonths ?? 0)); return <li key={b.id} className="plainrow"><b>{b.name}</b><small>Bunden till {formatDate(b.bindingUntil!, today)}{b.noticeMonths ? (last >= today ? `. Säg upp senast ${formatDate(last, today)} om du vill byta då.` : `. Uppsägningstiden på ${b.noticeMonths} mån går förbi bindningstiden.`) : '.'}</small></li>; })}</ul>}</Section>}
@@ -91,8 +94,8 @@ export function BudgetPage() {
   const key = periodOf(today, data.settings.periodDay), sum = summarize(data, recs, key, today);
   const used = new Map<string, number>(), before = new Map<string, number>();
   for (const t of data.txns) if (!t.deletedAt && t.kind === 'expense') {
-    if (t.date >= sum.from && t.date <= sum.to) used.set(t.category, (used.get(t.category) ?? 0) + t.amount);
-    else if (t.date < sum.from && t.date >= addMonths(sum.from, -3)) before.set(t.category, (before.get(t.category) ?? 0) + t.amount);
+    if (t.date >= sum.from && t.date <= sum.to) used.set(t.category, (used.get(t.category) ?? 0) + mineOf(t));
+    else if (t.date < sum.from && t.date >= addMonths(sum.from, -3)) before.set(t.category, (before.get(t.category) ?? 0) + mineOf(t));
   }
   const cats = allCategories(data.settings.categories).filter((c) => !INCOME_IDS.has(c.id));
   const limit = (id: string) => data.budgets.find((b) => b.id === id && !b.deletedAt)?.amount ?? 0;
@@ -102,11 +105,13 @@ export function BudgetPage() {
   return (
     <Page title="Budget" backTo="mer">
       <p className="lead">Gränser för utgifter i {monthName(key, today)}. Räkningar räknas inte in, de har du redan koll på.</p>
-      {withB.length > 0 && <Section title="Dina gränser" aside={`${formatKrRounded(spent)} av ${formatKrRounded(total)}`}><ul className="budget">{withB.map((c) => {
+      {withB.length > 0 && <Section title="Dina gränser" aside={`${formatKrRounded(spent)} av ${formatKrRounded(total)}`}><ul className="gauges">{withB.map((c) => {
         const u = used.get(c.id) ?? 0, l = limit(c.id), fast = u > (l * day) / days && u <= l && day > 3;
-        return <li key={c.id}><button type="button" onClick={() => openSheet(<BudgetSheet id={c.id} />)}><span className="budget-top"><b>{c.name}</b><span className="num">{formatKrRounded(u)} av {formatKrRounded(l)}</span></span><Meter value={u} max={l} tone={u > l ? 'bad' : fast ? 'warn' : 'good'} label={`${Math.round((u / l) * 100)} procent använt`} /><small>{u > l ? `${formatKrRounded(u - l)} över gränsen` : `${formatKrRounded(l - u)} kvar${sum.daysLeft ? `, ${formatKrRounded((l - u) / sum.daysLeft)} per dag` : ''}${fast ? '. Går lite fort' : ''}`}</small></button></li>;
+        return <li key={c.id}><button type="button" className="gaugecard" onClick={() => openSheet(<BudgetSheet id={c.id} />)}>
+          <Gauge value={u} max={l} size={92} stroke={10} tone={u > l ? 'bad' : fast ? 'warn' : 'good'} label={`${Math.round((u / l) * 100)} procent använt`}><CategoryIcon id={c.id} /></Gauge>
+          <b>{c.name}</b><span className="num">{formatKrRounded(u)} av {formatKrRounded(l)}</span><small className={cx(u > l && 'minus')}>{u > l ? `${formatKrRounded(u - l)} över` : `${formatKrRounded(l - u)} kvar${fast ? ', går fort' : ''}`}</small></button></li>;
       })}</ul></Section>}
-      <Section title={withB.length ? 'Utan gräns' : 'Välj kategori'}><div className="links">{without.map((c) => <LinkRow key={c.id} icon={c.icon} title={c.name} text={before.get(c.id) ? `Du brukar lägga ${formatKrRounded(before.get(c.id)! / 3)}` : undefined} value={used.get(c.id) ? formatKrRounded(used.get(c.id)!) : undefined} onClick={() => openSheet(<BudgetSheet id={c.id} />)} />)}</div></Section>
+      <Section title={withB.length ? 'Utan gräns' : 'Välj kategori'}><div className="links">{without.map((c) => <LinkRow key={c.id} icon={c.icon} color={categoryColor(c.id)} title={c.name} text={before.get(c.id) ? `Du brukar lägga ${formatKrRounded(before.get(c.id)! / 3)}` : undefined} value={used.get(c.id) ? formatKrRounded(used.get(c.id)!) : undefined} onClick={() => openSheet(<BudgetSheet id={c.id} />)} />)}</div></Section>
     </Page>
   );
 }
@@ -150,8 +155,8 @@ export function GoalsPage() {
       {!goals.length && <Empty icon="coins" title="Inget sparmål än" text="En buffert på en månads räkningar är en bra början." />}
       <ul className="goals">{goals.map((g) => {
         const s = goalSaved(g), left = g.target - s, months = g.monthly > 0 && left > 0 ? Math.ceil(left / g.monthly) : 0;
-        return <li key={g.id} className="goal"><div className="budget-top"><b>{g.name}</b><span className="num">{formatKrRounded(s)} av {formatKrRounded(g.target)}</span></div><Meter value={s} max={g.target} tone="good" label={`${Math.round((s / Math.max(1, g.target)) * 100)} procent sparat`} />
-          <small>{left <= 0 ? 'Klart!' : months ? `Klart ${monthName(addMonths(today, months).slice(0, 7), today)} med ${formatKr(g.monthly)} i månaden` : 'Fyll i hur mycket du sparar per månad så räknar appen ut när du är klar.'}</small>
+        return <li key={g.id} className="goal"><div className="goal-top"><Gauge value={s} max={g.target} size={104} stroke={11} label={`${Math.round((s / Math.max(1, g.target)) * 100)} procent sparat`}><b className="num">{Math.min(100, Math.floor((s / Math.max(1, g.target)) * 100))} %</b></Gauge><div><h2>{g.name}</h2><p className="num"><b>{formatKrRounded(s)}</b> av {formatKrRounded(g.target)}</p>
+          <small>{left <= 0 ? 'Klart!' : months ? `Klart ${monthName(addMonths(today, months).slice(0, 7), today)} med ${formatKr(g.monthly)} i månaden` : 'Fyll i hur mycket du sparar per månad så räknar appen ut när du är klar.'}</small></div></div>
           <div className="row"><Button icon="plus" onClick={() => openSheet(<DepositSheet goal={g} />)}>Sätt in eller ta ut</Button><Button icon="edit" onClick={() => openSheet(<GoalForm goal={g} />)}>Ändra</Button></div></li>;
       })}</ul>
       <Button kind={goals.length ? 'plain' : 'main'} full icon="plus" onClick={() => openSheet(<GoalForm />)}>Nytt sparmål</Button>
@@ -160,35 +165,43 @@ export function GoalsPage() {
 }
 
 function LoanForm({ loan }: { loan?: Loan }) {
-  const { today } = useApp();
+  const { data, recs, today } = useApp();
   const [name, setName] = useState(loan?.name ?? '');
-  const b = useAmount(loan ? balanceNow(loan, today) : null), p = useAmount(loan?.payment ?? null), f = useAmount(loan?.fee || null);
+  const b = useAmount(loan ? loanLeft(loan, data, recs, today) : null), p = useAmount(loan?.payment ?? null), f = useAmount(loan?.fee || null);
   const [rate, setRate] = useState(loan ? String(loan.rate).replace('.', ',') : '');
+  const bills = data.bills.filter((x) => x.kind === 'bill' && !x.deletedAt && x.payer !== 'other').sort((x, y) => Number(y.category === 'lan') - Number(x.category === 'lan') || x.name.localeCompare(y.name, 'sv'));
+  const [link, setLink] = useState(loan?.billId && bills.some((x) => x.id === loan.billId) ? loan.billId : '');
+  const [next, setNext] = useState<string>(nextWithDay(28, today));
   const r = Number(rate.replace(',', '.') || 0), okRate = Number.isFinite(r) && r >= 0 && r < 1000;
-  const ok = name.trim() && b.value !== null && b.value >= 0 && p.value !== null && p.value >= 0 && okRate;
+  const ok = name.trim() && b.value !== null && b.value >= 0 && p.value !== null && p.value >= 0 && okRate && (link !== 'ny' || (isISO(next) && p.value > 0));
+  const save = () => {
+    closeSheet();
+    const bill = link === 'ny' ? readBill(fresh({ kind: 'bill', name: name.trim(), category: 'lan', terms: [{ start: next, unit: 'month', every: 1, amount: p.value! }] })) : null;
+    const v = { name: name.trim(), balance: b.value!, payment: p.value!, fee: Math.max(0, f.value ?? 0), rate: r, asOf: today, at: Date.now(), billId: bill?.id ?? (link || null) };
+    void commit([...(bill ? [{ table: 'bills' as const, value: bill }] : []), { table: 'loans', value: loan ? { ...loan, ...v } : (fresh(v) as Loan) }], loan ? 'Lånet är ändrat' : `${v.name} tillagt`);
+  };
   return (
-    <Sheet title={loan ? 'Ändra lån' : 'Nytt lån'} footer={<>{loan && <Button kind="bad" icon="trash" onClick={() => { closeSheet(); void remove('loans', loan, loan.name); }}>Ta bort</Button>}<Button kind="main" full={!loan} disabled={!ok} onClick={() => {
-      closeSheet();
-      const v = { name: name.trim(), balance: b.value!, payment: p.value!, fee: Math.max(0, f.value ?? 0), rate: r, asOf: today };
-      void commit([{ table: 'loans', value: loan ? { ...loan, ...v } : (fresh(v) as Loan) }], loan ? 'Lånet är ändrat' : `${v.name} tillagt`);
-    }}>{loan ? 'Spara' : 'Lägg till'}</Button></>}>
+    <Sheet title={loan ? 'Ändra lån' : 'Nytt lån'} footer={<>{loan && <Button kind="bad" icon="trash" onClick={() => { closeSheet(); void remove('loans', loan, loan.name); }}>Ta bort</Button>}<Button kind="main" full={!loan} disabled={!ok} onClick={save}>{loan ? 'Spara' : 'Lägg till'}</Button></>}>
       <TextField label="Namn" value={name} onChange={setName} placeholder="CSN, kreditkort, avbetalning" />
       <AmountField label="Kvar att betala i dag" value={b.text} onChange={b.setText} />
       <div className="pair"><TextField label="Ränta per år, %" value={rate} onChange={setRate} inputMode="decimal" error={okRate ? null : 'Skriv till exempel 7,5'} /><AmountField label="Avgift per månad" value={f.text} onChange={f.setText} /></div>
       <AmountField label="Betalar per månad" value={p.text} onChange={p.setText} hint="Hela beloppet, med ränta och avgift." />
+      <SelectField label="Vilken räkning betalar lånet?" value={link} onChange={setLink} options={[['', 'Ingen, räkna ner varje månad'], ['ny', 'Skapa en ny räkning åt lånet'], ...bills.map((x) => [x.id, x.name] as [string, string])]} hint={link ? 'Skulden minskar när du bockar av räkningen.' : undefined} />
+      {link === 'ny' && <DateField label="Nästa betalning" value={next} onChange={setNext} />}
     </Sheet>
   );
 }
 
 export function LoansPage() {
-  const { data, today } = useApp();
-  const loans = data.loans.filter((l) => !l.deletedAt);
+  const { data, recs, today } = useApp();
+  // Everything below counts from today, whatever day each balance was typed in.
+  const loans = useMemo(() => data.loans.filter((l) => !l.deletedAt).map((l) => ({ ...l, balance: loanLeft(l, data, recs, today), asOf: today })), [data, recs, today]);
   const extra = useAmount(null);
   const [how, setHow] = useState<Strategy>('avalanche');
   const x = Math.max(0, extra.value ?? 0);
-  const base = useMemo(() => payoffPlan(loans, 0, 'avalanche', today), [data.loans, today]);
-  const plan = useMemo(() => payoffPlan(loans, x, how, today), [data.loans, today, x, how]);
-  const debt = loans.reduce((s, l) => s + balanceNow(l, today), 0);
+  const base = useMemo(() => payoffPlan(loans, 0, 'avalanche', today), [loans, today]);
+  const plan = useMemo(() => payoffPlan(loans, x, how, today), [loans, today, x, how]);
+  const debt = loans.reduce((s, l) => s + l.balance, 0);
   return (
     <Page title="Lån" backTo="mer">
       {!loans.length ? <Empty icon="percent" title="Inga lån inlagda" text="Lägg in lån, krediter och avbetalningar så ser du när du är skuldfri och vad de kostar."><Button kind="main" icon="plus" onClick={() => openSheet(<LoanForm />)}>Lägg till lån</Button></Empty> : <>
@@ -201,9 +214,9 @@ export function LoansPage() {
           {x > 0 && loans.length > 1 && <Segments label="Ordning" value={how} onChange={setHow} options={[['avalanche', 'Högst ränta först'], ['snowball', 'Minst lån först']]} />}
           {x > 0 && plan.possible && <p className="note note-good" aria-live="polite"><Icon name="check" size={18} /><span>{base.possible ? <>Klar {describeMonths(Math.max(0, base.months - plan.months))} tidigare och {formatKrRounded(base.interest - plan.interest)} billigare.</> : <>Då blir du skuldfri om {describeMonths(plan.months)}.</>}</span></p>}
         </Section>
-        <Section title="Dina lån"><ul className="occs">{loans.map((l) => { const pl = plan.loans.find((q) => q.id === l.id); return <li key={l.id}><button type="button" className="txn" onClick={() => openSheet(<LoanForm loan={l} />)}><CategoryIcon id="lan" /><span className="occ-text"><b>{l.name}</b><small>{String(l.rate).replace('.', ',')} % ränta, {formatKr(l.payment)} i månaden{pl && plan.possible ? `. Klart ${monthName(pl.doneKey, today)}, kostar ${formatKrRounded(pl.interest)}` : ''}</small></span><b className="num">{formatKrRounded(balanceNow(l, today))}</b></button></li>; })}</ul></Section>
+        <Section title="Dina lån"><ul className="occs">{loans.map((l) => { const pl = plan.loans.find((q) => q.id === l.id); return <li key={l.id}><button type="button" className="txn" onClick={() => openSheet(<LoanForm loan={data.loans.find((q) => q.id === l.id)!} />)}><CategoryIcon id="lan" /><span className="occ-text"><b>{l.name}</b><small>{String(l.rate).replace('.', ',')} % ränta, {formatKr(l.payment)} i månaden{pl && plan.possible ? `. Klart ${monthName(pl.doneKey, today)}, kostar ${formatKrRounded(pl.interest)}` : ''}</small></span><b className="num">{formatKrRounded(l.balance)}</b></button></li>; })}</ul></Section>
         <Button full icon="plus" onClick={() => openSheet(<LoanForm />)}>Lägg till lån</Button>
-        <p className="aside-line">Skulden räknas ner varje månad av sig själv, med samma ränta hela tiden. Ändra lånet om banken säger något annat.</p>
+        <p className="aside-line">Lån som hör ihop med en räkning minskar när du bockar av den. Andra räknas ner varje månad av sig själva. Ändra lånet om banken säger något annat.</p>
       </>}
     </Page>
   );
@@ -211,36 +224,35 @@ export function LoansPage() {
 
 export function SharedPage() {
   const { data, recs, today } = useApp();
-  const owed = owedToMe(data, recs, today), debts = iOwe(data, recs, today);
-  const get = owed.reduce((s, x) => s + x.amount, 0), give = debts.reduce((s, o) => s + o.amount, 0);
+  const debts = openDebts(data, recs, today);
+  const get = debts.reduce((s, x) => s + Math.max(0, x.amount), 0), give = debts.reduce((s, x) => s + Math.max(0, -x.amount), 0);
   const shared = data.bills.filter((b) => !b.deletedAt && b.share < 100 && b.kind === 'bill');
-  const names = [...new Set([...owed.map((x) => x.occ.bill.shareWith), ...debts.map((o) => o.bill.shareWith)])];
+  const any = shared.length > 0 || data.txns.some((t) => !t.deletedAt && (t.share ?? 100) < 100);
+  const names = [...new Set(debts.map((x) => x.who))];
   return (
-    <Page title="Delade räkningar" backTo="mer">
-      {!shared.length ? <Empty icon="people" title="Inga delade räkningar" text="Delar du hyran eller elen med någon? Slå på Delas med någon när du ändrar räkningen, så håller appen reda på vem som ska betala vad." /> : <>
+    <Page title="Delat med andra" backTo="mer">
+      {!any ? <Empty icon="people" title="Inget delat än" text="Slå på Delas med någon på en räkning eller ett köp, så håller appen reda på vem som ska betala vad."><Button icon="plus" onClick={() => openSheet(<TxnForm shared />)}>Dela ett köp</Button></Empty> : <>
         <div className="tiles"><div className="tile"><small>Att få tillbaka</small><b className="num">{formatKr(get)}</b></div>{give > 0 && <div className="tile"><small>Att betala</small><b className="num">{formatKr(give)}</b></div>}</div>
-        {names.map((n) => <Person key={n} name={n} owed={owed.filter((x) => x.occ.bill.shareWith === n)} debts={debts.filter((o) => o.bill.shareWith === n)} />)}
+        <Button full icon="plus" onClick={() => openSheet(<TxnForm shared />)}>Dela ett köp</Button>
+        {names.map((n) => <Person key={n} name={n} debts={debts.filter((x) => x.who === n)} />)}
         {!names.length && <p className="note note-good"><Icon name="check" size={18} />Allt är uppgjort.</p>}
-        <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul><Button full icon="share" onClick={() => void sendBills(shared)}>Skicka dem till den andras app</Button><p className="aside-line">Du skickar en länk. Allt vänds automatiskt, så den andra ser sin del och vem som betalar.</p></Section>
+        {shared.length > 0 && <Section title="Räkningar ni delar"><ul className="occs">{shared.map((b) => <BillLine key={b.id} b={b} />)}</ul><Button full icon="share" onClick={() => void sendBills(shared)}>Skicka dem till den andras app</Button><p className="aside-line">Du skickar en länk. Allt vänds automatiskt, så den andra ser sin del och vem som betalar.</p></Section>}
       </>}
     </Page>
   );
 }
 
-function Person({ name, owed, debts }: { name: string; owed: ReturnType<typeof owedToMe>; debts: ReturnType<typeof iOwe> }) {
+function Person({ name, debts }: { name: string; debts: Debt[] }) {
   const { today } = useApp();
-  const get = owed.reduce((s, x) => s + x.amount, 0), give = debts.reduce((s, o) => s + o.amount, 0), net = get - give, who = name || 'Den andra';
+  const net = debts.reduce((s, x) => s + x.amount, 0), both = debts.some((x) => x.amount < 0), who = name || 'Den andra';
   const verdict = net === 0 ? 'Det går jämnt ut.' : net > 0 ? `${who} ska betala dig ${formatKr(net)}.` : `Du ska betala ${who} ${formatKr(-net)}.`;
-  const lines = [...owed.map((x) => `${x.occ.bill.name} ${formatDate(x.occ.due, today)}, din del: ${formatKr(x.amount)}`), ...debts.map((o) => `${o.bill.name} ${formatDate(o.due, today)}, min del: ${formatKr(-o.amount)}`)];
-  const message = `Hej! ${net >= 0 ? `Din del av räkningarna blir ${formatKr(net)}` : `Jag är skyldig dig ${formatKr(-net)} för räkningarna`}:\n${lines.join('\n')}`;
+  const lines = debts.map((x) => `${x.name} ${formatDate(x.date, today)}, ${x.amount > 0 ? 'din' : 'min'} del: ${formatKr(x.amount)}`);
+  const message = `Hej! ${net >= 0 ? `Din del blir ${formatKr(net)}` : `Jag är skyldig dig ${formatKr(-net)}`}:\n${lines.join('\n')}`;
   return (
-    <Section title={who} aside={debts.length > 0 ? undefined : formatKr(get)}>
-      {debts.length > 0 && <p className="lead"><b>{verdict}</b> {owed.length > 0 && 'Då är allt kvittat.'}</p>}
-      <ul className="occs">
-        {owed.map(({ occ, amount }) => <li key={occ.id}><button type="button" className="txn" onClick={() => void settle([occ])}><span className="punch punch-in" aria-hidden="true" /><span className="occ-text"><b>{occ.bill.name}</b><small>{formatDate(occ.due, today)}, tryck när du fått pengarna</small></span><b className="num plus">+{formatKr(amount)}</b></button></li>)}
-        {debts.map((o) => <li key={o.id}><button type="button" className="txn" onClick={() => void pay(o)}><span className="punch punch-in" aria-hidden="true" /><span className="occ-text"><b>{o.bill.name}</b><small>{formatDate(o.due, today)}, tryck när du har betalat</small></span><b className="num">{formatKr(-o.amount)}</b></button></li>)}
-      </ul>
-      <div className="row"><Button icon="copy" onClick={() => void copyText(message, 'Meddelandet är')}>Kopiera meddelande</Button><Button kind="paid" icon="check" onClick={() => void settleAll(owed.map((x) => x.occ), debts)}>{debts.length ? 'Allt uppgjort' : 'Allt återbetalt'}</Button></div>
+    <Section title={who} aside={both ? undefined : formatKr(net)}>
+      {both && <p className="lead"><b>{verdict}</b> {debts.some((x) => x.amount > 0) && 'Då är allt kvittat.'}</p>}
+      <ul className="occs">{debts.map((x) => <li key={x.key}><button type="button" className="txn" onClick={() => void settleDebts([x])}>{x.occ ? <CategoryIcon id={x.occ.bill.category} /> : <CategoryIcon id={x.txn!.category} />}<span className="occ-text"><b>{x.name}</b><small>{formatDate(x.date, today)}, tryck när {x.amount > 0 ? 'du fått pengarna' : 'du har betalat'}</small></span><b className={cx('num', x.amount > 0 && 'plus')}>{x.amount > 0 ? '+' : ''}{formatKr(x.amount)}</b><span className="punch punch-in" aria-hidden="true"><Icon name="check" size={18} /></span></button></li>)}</ul>
+      <div className="row"><Button icon="copy" onClick={() => void copyText(message, 'Meddelandet är')}>Kopiera meddelande</Button><Button kind="paid" icon="check" onClick={() => void settleDebts(debts)}>{both ? 'Allt uppgjort' : 'Allt återbetalt'}</Button></div>
     </Section>
   );
 }
@@ -304,6 +316,3 @@ export function TrashPage() {
     </Page>
   );
 }
-
-export const inDays = addDays;
-export const cls = cx;

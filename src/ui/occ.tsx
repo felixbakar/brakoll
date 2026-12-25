@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { currentTerm, isAutomatic, type Occ } from '../core/bills.ts';
 import { holidayName } from '../core/bankdays.ts';
-import { formatDate, isISO, relative, weekday, type ISO } from '../core/dates.ts';
+import { diffDays, formatDate, formatDateShort, isISO, relative, weekday, type ISO } from '../core/dates.ts';
 import { formatKr, shareOf, toInput, type Ore } from '../core/money.ts';
 import { readGiro } from '../core/ocr.ts';
 import { describeRule } from '../core/recurrence.ts';
@@ -13,6 +13,7 @@ import { Photos } from './photos.tsx';
 import { closeAllSheets, closeSheet, go, openSheet } from './shell.ts';
 import { AmountField, Button, CategoryIcon, copyText, cx, DateField, pickFile, Sheet, TextField, useAmount } from './parts.tsx';
 import { Icon } from './icons.tsx';
+import { Gauge } from './rings.tsx';
 
 export const METHOD_NAMES = { manual: 'Betalar själv', efaktura: 'E-faktura', autogiro: 'Autogiro', card: 'Dras på kort', swish: 'Swish' } as const;
 
@@ -37,6 +38,15 @@ export function whenText(o: Occ, today: ISO): string {
 }
 
 const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+
+/** The same in as few words as a list row has room for. */
+export function shortWhen(o: Occ, today: ISO): string {
+  if (o.status === 'overdue') { const n = diffDays(o.due, today); return n === 1 ? 'Förföll i går' : `${n} dagar sen`; }
+  if (o.status !== 'soon' && o.status !== 'upcoming') return whenText(o, today);
+  if (o.bill.kind === 'income' || isAutomatic(o.bill)) return whenText(o, today);
+  if (o.payBy <= today) return 'Betala i dag';
+  return relative(o.payBy, today) === 'i morgon' ? 'Betala i morgon' : `Senast ${formatDateShort(o.payBy)}`;
+}
 
 /** Why the day to act differs from the date on the invoice. */
 function shiftReason(o: Occ, today: ISO): string | null {
@@ -63,15 +73,16 @@ export function OccRow({ o, byDate }: { o: Occ; byDate?: boolean }) {
   const done = income ? 'mottagen' : 'betald';
   return (
     <li className={cx('occ', 'occ-' + o.status)}>
-      <button type="button" className="punch" aria-pressed={paid} aria-label={`${o.bill.name}${byDate ? ' ' + formatDate(o.due, today) : ''}, ${paid ? `${done}. Ångra` : `markera som ${done}`}`} onClick={() => togglePaid(o)}>
-        {paid ? <Icon name="check" size={18} /> : o.status === 'skipped' ? <Icon name="skip" size={16} /> : null}
-      </button>
       <button type="button" className="occ-main" onClick={() => openSheet(<OccSheet id={o.id} due={o.due} />)}>
-        <span className="occ-text"><b>{byDate ? cap(formatDate(o.due, today)) : o.bill.name}</b><small>{whenText(o, today)}</small></span>
+        {!byDate && <CategoryIcon id={o.bill.category} />}
+        <span className="occ-text"><b>{byDate ? cap(formatDate(o.due, today)) : o.bill.name}</b><small>{shortWhen(o, today)}</small></span>
         <span className="occ-sum">
           <b className="num">{income ? '+' : ''}{occKr(o)}</b>
           {o.bill.payer === 'other' ? <small>till {otherName(o.bill)}</small> : o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
         </span>
+      </button>
+      <button type="button" className="punch" aria-pressed={paid} aria-label={`${o.bill.name}${byDate ? ' ' + formatDate(o.due, today) : ''}, ${paid ? `${done}. Ångra` : `markera som ${done}`}`} onClick={() => togglePaid(o)}>
+        {o.status === 'skipped' ? <Icon name="skip" size={16} /> : <Icon name="check" size={18} />}
       </button>
     </li>
   );
@@ -118,11 +129,17 @@ function EditOccSheet({ occ }: { occ: Occ }) {
   );
 }
 
-function SlipCell({ label, value, copy, raw, wide }: { label: string; value: ReactNode; copy?: boolean; raw?: string; wide?: boolean }) {
-  const inner = <><small>{label}</small><b className="num">{value}</b>{copy && <Icon name="copy" size={16} />}</>;
-  return copy
-    ? <button type="button" className={cx('cell', 'cell-copy', wide && 'cell-wide')} aria-label={`Kopiera ${label.toLowerCase()}`} onClick={() => void copyText(raw ?? String(value), label)}>{inner}</button>
-    : <div className={cx('cell', wide && 'cell-wide')}>{inner}</div>;
+function SlipCell({ label, value, copy, raw, hero }: { label: string; value: ReactNode; copy?: boolean; raw?: string; hero?: boolean }) {
+  const inner = <><small>{label}</small><b className="num">{value}</b>{copy && <Icon name="copy" size={18} />}</>;
+  const cls = cx('cell', hero && 'cell-hero', copy && 'cell-copy');
+  return copy ? <button type="button" className={cls} aria-label={`Kopiera ${label.toLowerCase()}`} onClick={() => void copyText(raw ?? String(value), label)}>{inner}</button> : <div className={cls}>{inner}</div>;
+}
+
+/** The state in words and colour, right under the amount. */
+function Pill({ o }: { o: Occ }) {
+  const { today } = useApp();
+  const tone = o.status === 'paid' ? 'good' : o.status === 'overdue' ? 'bad' : o.status === 'soon' && !isAutomatic(o.bill) ? 'warn' : 'plain';
+  return <span key={o.status} className={'pill pill-' + tone}><Icon name={tone === 'good' ? 'check' : tone === 'plain' ? 'calendar' : 'warn'} size={18} />{whenText(o, today)}</span>;
 }
 
 function SlipFields({ o: given, amount, children }: { o: Occ; amount?: Ore; children?: ReactNode }) {
@@ -132,15 +149,18 @@ function SlipFields({ o: given, amount, children }: { o: Occ; amount?: Ore; chil
   const giro = b.giro ? readGiro(b.giro) : null;
   const term = currentTerm(b, o.nominal), other = b.payer === 'other';
   return (
-    <div className="slip slip-form">
-      <SlipCell label={`${other ? 'Din del' : 'Belopp'}${o.estimated ? ', ungefär' : ''}`} value={occKr(o)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income && !o.estimated} wide />
+    <div className="slip">
+      <CategoryIcon id={b.category} big />
+      <SlipCell hero label={`${other ? 'Din del' : 'Belopp'}${o.estimated ? ', ungefär' : ''}`} value={occKr(o)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income && !o.estimated} />
+      {children}
+      <div className="slip-rows">
       <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
       <SlipCell label={income ? 'Sort' : other ? 'Betalas till' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : other ? otherName(b) : METHOD_NAMES[b.method]} />
-      {!other && b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy wide />}
-      {!other && b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy wide />}
-      {b.share < 100 && !other && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} wide />}
-      {other && <SlipCell label="Hela räkningen" value={o.estimated ? `Din del är ${b.share} %` : b.share > 0 ? `${formatKr(Math.round(o.amount * 100 / b.share))}, din del är ${b.share} %` : formatKr(term.amount)} wide />}
-      {children}
+      {!other && b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy />}
+      {!other && b.ocr && <SlipCell label="OCR eller referens" value={b.ocr} raw={b.ocr.replace(/\s/g, '')} copy />}
+      {b.share < 100 && !other && <SlipCell label="Din del" value={`${formatKr(o.mine)} (${b.share} %)`} />}
+      {other && <SlipCell label="Hela räkningen" value={o.estimated ? `Din del är ${b.share} %` : b.share > 0 ? `${formatKr(Math.round(o.amount * 100 / b.share))}, din del är ${b.share} %` : formatKr(term.amount)} />}
+      </div>
     </div>
   );
 }
@@ -167,9 +187,7 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
       paid ? <><Button icon="edit" kind={o.estimated ? 'main' : 'plain'} onClick={() => openSheet(<EditOccSheet occ={o} />)}>{o.estimated ? 'Skriv rätt belopp' : 'Ändra'}</Button><Button onClick={() => void unpay(o)}>{income ? 'Inte mottagen' : 'Inte betald'}</Button></>
         : o.status === 'skipped' ? <Button kind="main" full onClick={() => void unpay(o)}>Ta tillbaka</Button>
           : <Button kind="paid" full icon="check" onClick={() => togglePaid(o)}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
-      <SlipFields o={o}>
-        {paid && <div key={o.rec?.paidOn} className="stamp" aria-label={`${income ? 'Mottagen' : 'Betald'} ${formatDate(o.rec?.paidOn ?? o.due, today)}`}><b>{income ? 'Mottagen' : 'Betald'}</b><span>{formatDate(o.rec?.paidOn ?? o.due, today)}</span></div>}
-      </SlipFields>
+      <SlipFields o={o}><Pill o={o} /></SlipFields>
       {paid && o.estimated && <p className="note"><Icon name="info" size={18} />Beloppet är en gissning, eftersom räkningen varierar.</p>}
       {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
       {(o.rec?.note || b.note) && <p className="note"><Icon name="note" size={18} />{o.rec?.note || b.note}</p>}
@@ -178,7 +196,7 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
         {!income && <button type="button" onClick={() => pickFile('image/*,application/pdf', (f) => void addPhoto(o, f))}><Icon name="camera" />Lägg till bild</button>}
         {!paid && o.status !== 'skipped' && <button type="button" onClick={() => openSheet(<EditOccSheet occ={o} />)}><Icon name="edit" />Ändra bara den här</button>}
         {!paid && o.status !== 'skipped' && <button type="button" onClick={() => { closeSheet(); void skip(o); }}><Icon name="skip" />Hoppa över</button>}
-        <button type="button" onClick={() => { closeAllSheets(); go('rakning/' + b.id); }}><CategoryIcon id={b.category} size={24} />Priser och historik</button>
+        <button type="button" onClick={() => { closeAllSheets(); go('rakning/' + b.id); }}><Icon name="chart" />Priser och historik</button>
       </div>
     </Sheet>
   );
@@ -193,7 +211,7 @@ export function PayRound({ list }: { list: Occ[] }) {
   const [paid, setPaid] = useState<Ore[]>([]);
   if (at >= list.length) return (
     <Sheet title="Rundan är klar" className="sheet-small" footer={<Button kind="main" full onClick={closeSheet}>Stäng</Button>}>
-      <div className="round-done"><div className="stamp"><b>Betalt</b><span>{paid.length} av {list.length}</span></div></div>
+      <div className="round-done"><Gauge value={paid.length} max={list.length} size={132} stroke={13} label={`${paid.length} av ${list.length} betalda`}><Icon name="check" size={52} /></Gauge></div>
       <p className="sheet-text">{paid.length ? <>Du betalade {paid.length} {paid.length === 1 ? 'räkning' : 'räkningar'} på <b className="num">{formatKr(paid.reduce((a, b) => a + b, 0))}</b>.</> : 'Inget bockades av den här gången.'}{paid.length < list.length && ' Resten ligger kvar under Räkningar.'}</p>
     </Sheet>
   );

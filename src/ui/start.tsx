@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { categoryColor, categoryOf } from '../core/categories.ts';
 import { formatDate, nextWithDay, nthDay } from '../core/dates.ts';
 import { formatKrRounded, parseAmount } from '../core/money.ts';
 import type { Bill, Method } from '../core/types.ts';
@@ -47,7 +48,7 @@ export function StartPage() {
       {PRESETS.map(([title, list]) => (
         <Section key={title} title={title}>
           <div className="chips">
-            {list.map((p) => { const on = chosen(p.name), old = have.has(p.name.toLowerCase()); return <button key={p.name} type="button" className={cx('chip', on && 'chip-on')} aria-pressed={on} disabled={old} onClick={() => flip(p)}>{on || old ? <Icon name="check" size={18} /> : <Icon name="plus" size={18} />}{p.name}</button>; })}
+            {list.map((p) => { const on = chosen(p.name), old = have.has(p.name.toLowerCase()); return <button key={p.name} type="button" className={cx('chip chip-cat', on && 'chip-on')} style={{ '--c': categoryColor(p.category) }} aria-pressed={on} disabled={old} onClick={() => flip(p)}><Icon name={on || old ? 'check' : categoryOf(p.category, []).icon} size={20} />{p.name}</button>; })}
             {title === 'Annat' && rows.filter((r) => !PRESETS.some(([, l]) => l.some((p) => p.name === r.preset.name))).map((r) => <button key={r.preset.name} type="button" className="chip chip-on" aria-pressed onClick={() => flip(r.preset)}><Icon name="check" size={18} />{r.preset.name}</button>)}
           </div>
           {title === 'Annat' && <form className="ownrow" onSubmit={(e: Event) => { e.preventDefault(); addOwn(); }}><input aria-label="Egen räkning" placeholder="Något annat" value={own} maxLength={60} onChange={(e: { target: HTMLInputElement }) => setOwn(e.target.value)} /><Button type="submit" icon="plus" disabled={!own.trim()}>Lägg till</Button></form>}

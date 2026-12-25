@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { occurrences } from '../core/bills.ts';
-import { categoryOf } from '../core/categories.ts';
+import { categoryColor, categoryOf } from '../core/categories.ts';
 import { addDays, addMonthKey, formatDate, isISO, MONTHS_SHORT, monthName } from '../core/dates.ts';
-import { balanceToday, byCategory, forecast, monthTotals } from '../core/economy.ts';
+import { balanceToday, byCategory, forecast, mineOf, monthTotals } from '../core/economy.ts';
 import { formatKr, formatKrRounded } from '../core/money.ts';
 import { periodOf, periodRange } from '../core/period.ts';
 import { toCsv } from '../core/export-csv.ts';
 import { updateSettings, useApp } from '../data/store.ts';
 import { Bars, Columns, ForecastChart } from './charts.tsx';
 import { OccList } from './occ.tsx';
+import { Donut } from './rings.tsx';
 import { AmountField, Button, cx, DateField, Empty, giveFile, Page, Section, Segments, SelectField, Sheet, useAmount } from './parts.tsx';
 import { closeSheet, openSheet } from './shell.ts';
 import { TxnRow } from './txn.tsx';
@@ -33,7 +34,7 @@ function BalanceSheet() {
   const { data, recs, today } = useApp();
   const a = useAmount(balanceToday(data, recs, today)), d = useAmount(data.settings.dailySpend || null), f = useAmount(data.settings.floor || null);
   // A month of logged purchases says more about everyday spending than a guess does.
-  const logged = data.txns.filter((t) => !t.deletedAt && t.kind === 'expense' && t.date > addDays(today, -60)).reduce((s, t) => s + t.amount, 0);
+  const logged = data.txns.filter((t) => !t.deletedAt && t.kind === 'expense' && t.date > addDays(today, -60)).reduce((s, t) => s + mineOf(t), 0);
   const avg = Math.round(logged / 60 / 1000) * 1000;
   return (
     <Sheet title="Vad har du på kontot?" footer={<Button kind="main" full disabled={a.value === null} onClick={() => { closeSheet(); void updateSettings({ balance: { amount: a.value!, date: today, at: Date.now() }, dailySpend: Math.max(0, d.value ?? 0), floor: Math.max(0, f.value ?? 0) }, 'Prognosen är uppdaterad'); }}>Spara</Button>}>
@@ -127,8 +128,8 @@ function CategoriesView() {
   const total = rows.reduce((s, x) => s + x.amount, 0);
   const open = (id: string) => openSheet(<CategorySheet id={id} from={r.from} to={r.to} />);
   return <>
-    <Segments label="Period" value={span} onChange={setSpan} options={[['nu', 'Denna månad'], ['forra', 'Förra'], ['ar', '12 månader']]} />
-    {rows.length ? <><p className="monthsum"><span>Din del <b className="num">{formatKr(total)}</b></span></p>
+    <Segments label="Period" value={span} onChange={setSpan} options={[['nu', 'Nu'], ['forra', 'Förra'], ['ar', '12 månader']]} />
+    {rows.length ? <><Donut data={rows.map((x) => ({ id: x.id, name: categoryOf(x.id, data.settings.categories).name, value: x.amount, color: categoryColor(x.id) }))}><span className="hero-label">Din del</span><b className="hero-sum num">{formatKrRounded(total)}</b></Donut>
       <Bars onPick={open} data={rows.map((x) => ({ id: x.id, name: categoryOf(x.id, data.settings.categories).name, value: x.amount, note: `${Math.round((x.amount / total) * 100)} %` }))} /></>
       : <Empty icon="chart" title="Inget att visa än" text="Räkningar och utgifter i perioden delas upp här." />}
   </>;
@@ -141,7 +142,7 @@ function CategorySheet({ id, from, to }: { id: string; from: string; to: string 
   return (
     <Sheet title={categoryOf(id, data.settings.categories).name}>
       {occ.length > 0 && <Section title="Räkningar" aside={formatKr(occ.reduce((s, o) => s + o.mine, 0))}><OccList list={occ} /></Section>}
-      {tx.length > 0 && <Section title="Utgifter" aside={formatKr(tx.reduce((s, t) => s + t.amount, 0))}><ul className="occs">{tx.slice(0, 200).map((t) => <TxnRow key={t.id} t={t} />)}</ul></Section>}
+      {tx.length > 0 && <Section title="Utgifter" aside={formatKr(tx.reduce((s, t) => s + mineOf(t), 0))}><ul className="occs">{tx.slice(0, 200).map((t) => <TxnRow key={t.id} t={t} />)}</ul></Section>}
     </Sheet>
   );
 }

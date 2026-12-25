@@ -5,7 +5,12 @@ import { categoryOf } from './categories.ts';
 import { shareOf, type Ore } from './money.ts';
 import { periodOf, periodRange } from './period.ts';
 import { timesPerYear } from './recurrence.ts';
-import type { Bill, Data, Goal } from './types.ts';
+import { balanceAfter, balanceNow } from './loans.ts';
+import type { Bill, Data, Goal, Loan, Txn } from './types.ts';
+
+/** My cost for a purchase, whoever stood at the till. */
+export const mineOf = (t: Txn): Ore => shareOf(t.amount, t.share ?? 100);
+const theirsOf = (t: Txn): Ore => t.amount - mineOf(t);
 
 export interface PeriodSummary {
   key: MonthKey; from: ISO; to: ISO;
@@ -32,7 +37,7 @@ export function summarize(d: Data, recs: RecMap, key: MonthKey, today: ISO): Per
   const txns = d.txns.filter((t) => !t.deletedAt && t.date >= from && t.date <= to);
   const billTotal = sum(active, (o) => o.amount), billPaid = sum(paid, (o) => o.amount);
   const income = sum(incomes.filter((o) => o.status !== 'skipped'), (o) => o.mine);
-  const spent = sum(txns.filter((t) => t.kind === 'expense'), (t) => t.amount);
+  const spent = sum(txns.filter((t) => t.kind === 'expense'), mineOf);
   const extraIncome = sum(txns.filter((t) => t.kind === 'income'), (t) => t.amount);
   const saving = sum(d.goals.filter((g) => !g.deletedAt && goalSaved(g) < g.target), (g) => g.monthly);
   const myBills = sum(active, (o) => o.mine);
@@ -61,9 +66,14 @@ export function balanceToday(d: Data, recs: RecMap, today: ISO): Ore | null {
     const bill = billById.get(r.billId);
     if (!bill || r.deletedAt || r.status !== 'paid' || !r.paidOn) continue;
     if (after(r.paidOn, r.updatedAt, !!r.txHash || !!r.auto)) v += (bill.kind === 'income' ? 1 : -1) * (r.amount ?? cashPart(bill, currentTerm(bill, r.nominal).amount));
-    if (r.settledOn && r.settledOn > b.date && r.settledOn <= today) v += (r.amount ?? 0) - shareOf(r.amount ?? 0, bill.share);
+    if (r.settledOn && after(r.settledOn, r.updatedAt, false)) v += (r.amount ?? 0) - shareOf(r.amount ?? 0, bill.share);
   }
-  for (const t of d.txns) if (!t.deletedAt && after(t.date, t.createdAt, !!t.hash)) v += t.kind === 'income' ? t.amount : -t.amount;
+  for (const t of d.txns) {
+    if (t.deletedAt) continue;
+    // Someone else's payment never touched my account; paying back does.
+    if (t.payer !== 'other' && after(t.date, t.createdAt, !!t.hash)) v += t.kind === 'income' ? t.amount : -t.amount;
+    if (t.settledOn && after(t.settledOn, t.updatedAt, false)) v += t.payer === 'other' ? -mineOf(t) : theirsOf(t);
+  }
   return v;
 }
 
@@ -110,7 +120,7 @@ export function monthTotals(d: Data, recs: RecMap, endKey: MonthKey, count: numb
     out.push({
       key,
       bills: sum(occ.filter((o) => o.bill.kind === 'bill'), (o) => o.mine),
-      spent: sum(tx.filter((t) => t.kind === 'expense'), (t) => t.amount),
+      spent: sum(tx.filter((t) => t.kind === 'expense'), mineOf),
       income: sum(occ.filter((o) => o.bill.kind === 'income'), (o) => o.mine) + sum(tx.filter((t) => t.kind === 'income'), (t) => t.amount),
     });
   }
@@ -126,7 +136,7 @@ export function byCategory(d: Data, recs: RecMap, from: ISO, to: ISO, today: ISO
     map.set(id, c);
   };
   for (const o of occurrences(d.bills, recs, from, to, today)) if (o.bill.kind === 'bill' && o.status !== 'skipped') add(o.bill.category, o.mine, true);
-  for (const t of d.txns) if (!t.deletedAt && t.kind === 'expense' && t.date >= from && t.date <= to) add(t.category, t.amount, false);
+  for (const t of d.txns) if (!t.deletedAt && t.kind === 'expense' && t.date >= from && t.date <= to) add(t.category, mineOf(t), false);
   return [...map].map(([id, v]) => ({ id, ...v })).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
 }
 
@@ -199,6 +209,29 @@ export function frequentBuys(d: Data, today: ISO, max = 6): { text: string; cate
   return [...seen.values()].filter((x) => x.n > 1).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, max).map(({ text, category }) => ({ text, category }));
 }
 
+/** One thing not yet squared between me and someone else. Positive: they owe me. */
+export interface Debt { key: string; who: string; name: string; date: ISO; amount: Ore; occ?: Occ; txn?: Txn }
+
+export function openDebts(d: Data, recs: RecMap, today: ISO): Debt[] {
+  const out: Debt[] = [
+    ...owedToMe(d, recs, today).map(({ occ, amount }) => ({ key: occ.id, who: occ.bill.shareWith, name: occ.bill.name, date: occ.due, amount, occ })),
+    ...iOwe(d, recs, today).map((occ) => ({ key: occ.id, who: occ.bill.shareWith, name: occ.bill.name, date: occ.due, amount: -occ.amount, occ })),
+  ];
+  for (const t of d.txns) {
+    if (t.deletedAt || t.kind !== 'expense' || (t.share ?? 100) >= 100 || t.settledOn) continue;
+    const amount = t.payer === 'other' ? -mineOf(t) : theirsOf(t);
+    if (amount) out.push({ key: t.id, who: t.shareWith ?? '', name: t.text || 'Köp', date: t.date, amount, txn: t });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** What is left of a loan today: from the linked bill's payments, or by the calendar. */
+export function loanLeft(l: Loan, d: Data, recs: RecMap, today: ISO): Ore {
+  if (!l.billId || !d.bills.some((b) => b.id === l.billId && !b.deletedAt)) return balanceNow(l, today);
+  const paid = recsOf(recs, l.billId).filter((r) => r.status === 'paid' && r.paidOn && r.paidOn <= today && (r.paidOn > l.asOf || (r.paidOn === l.asOf && !!l.at && r.updatedAt > l.at)));
+  return balanceAfter(l, paid.map((r) => ({ date: r.paidOn!, amount: r.amount ?? l.payment })));
+}
+
 export interface YearReview {
   year: string; count: number; billTotal: Ore; onTime: number | null; spent: Ore; income: Ore; saved: Ore;
   biggest: { name: string; id: string; amount: Ore } | null;
@@ -218,7 +251,7 @@ export function yearReview(d: Data, recs: RecMap, year: string, today: ISO): Yea
     per.set(o.bill.id, { name: o.bill.name, amount: (per.get(o.bill.id)?.amount ?? 0) + o.mine });
     add(months, o.due.slice(0, 7), o.mine); add(cats, o.bill.category, o.mine);
   }
-  for (const t of tx) if (t.kind === 'expense') { add(months, t.date.slice(0, 7), t.amount); add(cats, t.category, t.amount); }
+  for (const t of tx) if (t.kind === 'expense') { add(months, t.date.slice(0, 7), mineOf(t)); add(cats, t.category, mineOf(t)); }
   const top = [...per].sort((a, b) => b[1].amount - a[1].amount)[0];
   // The month in progress would always look cheapest.
   const full = [...months].filter(([k]) => k < today.slice(0, 7) || year < today.slice(0, 4)).sort((a, b) => b[1] - a[1]);
@@ -230,7 +263,7 @@ export function yearReview(d: Data, recs: RecMap, year: string, today: ISO): Yea
   return {
     year, count: bills.length, billTotal: sum(bills, (o) => o.mine),
     onTime: byHand.length ? byHand.filter((o) => o.rec!.paidOn! <= bankDayOnOrAfter(o.due)).length / byHand.length : null,
-    spent: sum(tx.filter((t) => t.kind === 'expense'), (t) => t.amount), income: sum(paid.filter((o) => o.bill.kind === 'income'), (o) => o.mine) + sum(tx.filter((t) => t.kind === 'income'), (t) => t.amount),
+    spent: sum(tx.filter((t) => t.kind === 'expense'), mineOf), income: sum(paid.filter((o) => o.bill.kind === 'income'), (o) => o.mine) + sum(tx.filter((t) => t.kind === 'income'), (t) => t.amount),
     saved: sum(d.goals.filter((g) => !g.deletedAt), (g) => sum(g.deposits.filter((x) => x.date >= from && x.date <= to), (x) => x.amount)),
     biggest: top ? { id: top[0], ...top[1] } : null,
     dearest: full.length > 1 ? { key: full[0][0], amount: full[0][1] } : null, cheapest: full.length > 1 ? { key: full[full.length - 1][0], amount: full[full.length - 1][1] } : null,
@@ -246,8 +279,8 @@ export function pace(d: Data, today: ISO): { category: string; now: Ore; before:
   const until = addDays(b, days), now = new Map<string, Ore>(), before = new Map<string, Ore>();
   for (const t of d.txns) {
     if (t.deletedAt || t.kind !== 'expense') continue;
-    if (t.date >= a && t.date <= today) now.set(t.category, (now.get(t.category) ?? 0) + t.amount);
-    else if (t.date >= b && t.date <= until) before.set(t.category, (before.get(t.category) ?? 0) + t.amount);
+    if (t.date >= a && t.date <= today) now.set(t.category, (now.get(t.category) ?? 0) + mineOf(t));
+    else if (t.date >= b && t.date <= until) before.set(t.category, (before.get(t.category) ?? 0) + mineOf(t));
   }
   let best: { category: string; now: Ore; before: Ore } | null = null;
   for (const [category, was] of before) {
@@ -307,9 +340,11 @@ export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Ins
     const weeks = Math.max(1, Math.floor(diffDays(today, o.payBy) / 7));
     out.push({ id: 'rare-' + o.id, tone: 'info', title: `${o.bill.name} på ${t.kr(o.amount)} kommer ${t.date(o.due)}`, body: `Lägg undan ${t.kr(Math.ceil(o.mine / weeks / 100) * 100)} i veckan så är den täckt.`, go: 'bill/' + o.bill.id });
   }
-  const owed = owedToMe(d, recs, today);
-  if (owed.length) {
-    out.push({ id: 'owed', tone: 'info', title: `${d.settings.partner || 'Andra'} är skyldig dig ${t.kr(sum(owed, (x) => x.amount))}`, body: `För ${owed.length} ${owed.length === 1 ? 'delad räkning' : 'delade räkningar'} som du har betalat.`, go: 'mer/delat' });
+  const open = new Map<string, { net: Ore; n: number }>();
+  for (const x of openDebts(d, recs, today)) { const o = open.get(x.who) ?? { net: 0, n: 0 }; open.set(x.who, { net: o.net + x.amount, n: o.n + 1 }); }
+  for (const [who, o] of open) {
+    if (o.net <= 0) continue; // my own debts are already in the list of bills to pay
+    out.push({ id: 'owed-' + who, tone: 'info', title: `${who || 'Den andra'} är skyldig dig ${t.kr(o.net)}`, body: `Räknat på ${o.n} ${o.n === 1 ? 'delad post' : 'delade poster'} som inte är uppgjorda.`, go: 'mer/delat' });
   }
   for (const x of d.txns) {
     if (x.deletedAt) continue;
@@ -321,7 +356,7 @@ export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Ins
     if (b.deletedAt || !b.amount) continue;
     const key = periodOf(today, d.settings.periodDay);
     const { from, to } = periodRange(key, d.settings.periodDay);
-    const used = sum(d.txns.filter((x) => !x.deletedAt && x.kind === 'expense' && x.category === b.id && x.date >= from && x.date <= to), (x) => x.amount);
+    const used = sum(d.txns.filter((x) => !x.deletedAt && x.kind === 'expense' && x.category === b.id && x.date >= from && x.date <= to), mineOf);
     if (used > b.amount) out.push({ id: 'budget-' + b.id, tone: 'warn', title: `Budgeten för ${categoryOf(b.id, d.settings.categories).name.toLowerCase()} är slut`, body: `${t.kr(used)} av ${t.kr(b.amount)}.`, go: 'mer/budget' });
   }
   const p = pace(d, today);

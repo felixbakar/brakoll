@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { cashPart, currentTerm, isAutomatic, nextOpen, occurrences, yearlyCost, type Occ } from '../core/bills.ts';
 import { holidayName } from '../core/bankdays.ts';
 import { categoryOf } from '../core/categories.ts';
-import { addDays, addMonths, diffDays, formatDate, monthName, weekday, WEEKDAYS_SHORT, type ISO, type MonthKey } from '../core/dates.ts';
-import { priceHistory, sameMonthLastYear, summarize } from '../core/economy.ts';
+import { addDays, addMonths, diffDays, formatDate, formatDateShort, monthName, weekday, WEEKDAYS_SHORT, type ISO, type MonthKey } from '../core/dates.ts';
+import { loanLeft, priceHistory, sameMonthLastYear, summarize } from '../core/economy.ts';
 import { formatKr, formatKrRounded, formatNumber } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
 import { describeRule, timesPerYear } from '../core/recurrence.ts';
@@ -103,7 +103,7 @@ export function BillLine({ b }: { b: Bill }) {
   return (
     <li><button type="button" className="txn" onClick={() => go('rakning/' + b.id)}>
       <CategoryIcon id={b.category} />
-      <span className="occ-text"><b>{b.name}</b><small>{b.paused ? 'Pausad' : ended || !next ? 'Avslutad' : `${describeRule(t.unit, t.every)}, nästa ${formatDate(next.due, today)}`}</small></span>
+      <span className="occ-text"><b>{b.name}</b><small>{b.paused ? 'Pausad' : ended || !next ? 'Avslutad' : `${describeRule(t.unit, t.every)}, nästa ${formatDateShort(next.due)}`}</small></span>
       <b className="num">{next ? occKr(next) : formatKr(cashPart(b, t.amount))}</b>
     </button></li>
   );
@@ -137,7 +137,9 @@ export function BillPage({ id }: { id: string }) {
   const past = occurrences([b], recs, b.terms[0].start < addMonths(today, -36) ? addMonths(today, -36) : addDays(b.terms[0].start, -100), addDays(today, 60), today).filter((o) => o.status === 'paid' || o.status === 'skipped' || o.status === 'overdue').reverse();
   const paidYear = past.filter((o) => o.status === 'paid' && o.due > addMonths(today, -12));
   const times = timesPerYear(t.unit, t.every);
+  const loan = data.loans.find((l) => l.billId === b.id && !l.deletedAt);
   const facts: [string, string][] = [
+    ...(loan ? [['Kvar på lånet', formatKrRounded(loanLeft(loan, data, recs, today))] as [string, string]] : []),
     ['Upprepas', describeRule(t.unit, t.every)],
     ...(income || b.payer === 'other' ? [] : [['Betalas', METHOD_NAMES[b.method] + (b.autoMark && isAutomatic(b) ? ', bockas av automatiskt' : '')] as [string, string]]),
     ['Kategori', categoryOf(b.category, data.settings.categories).name],
@@ -182,7 +184,7 @@ export function SearchSheet() {
       {hits.length > 0 && <ul className="occs">{hits.map((b) => <BillLine key={b.id} b={b} />)}</ul>}
       {byAmount.length > 0 && <Section title="Med det beloppet"><ul className="occs">{byAmount.map((o) => <li key={o.id}><button type="button" className="txn" onClick={() => { closeSheet(); openSheet(<OccSheet id={o.id} due={o.due} />); }}><CategoryIcon id={o.bill.category} /><span className="occ-text"><b>{o.bill.name}</b><small>{formatDate(o.due, today)}</small></span><b className="num">{formatKr(o.amount)}</b></button></li>)}</ul></Section>}
       {s.length >= 2 && !hits.length && !byAmount.length && <p className="lead">Inget hittades för ”{q.trim()}”.</p>}
-      {s.length < 2 && <LinkRow icon="wallet" title="Sök bland utgifter" onClick={() => { closeSheet(); go('mer/utgifter'); }} />}
+      {s.length < 2 && <LinkRow icon="wallet" color="#ffbe3d" title="Sök bland utgifter" onClick={() => { closeSheet(); go('mer/utgifter'); }} />}
     </Sheet>
   );
 }

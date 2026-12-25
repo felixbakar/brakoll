@@ -24,6 +24,19 @@ export const CATEGORIES: Category[] = [
   { id: 'annan-inkomst', name: 'Annan inkomst', icon: 'coins' },
 ];
 
+/** Each category keeps one colour everywhere. Themes mix it lighter or darker. */
+const COLORS: Record<string, string> = {
+  boende: '#6ea8ff', el: '#ffd15c', internet: '#4fd1e8', forsakring: '#b49bff', streaming: '#ff7eb6', mat: '#8be078', transport: '#ffa552', lan: '#ff8a7a',
+  halsa: '#ff6f91', husdjur: '#e3b07c', hem: '#5fd48f', teknik: '#7cc4ff', noje: '#ffbe3d', klader: '#dd8bff', myndighet: '#a9b8d4', ovrigt: '#a5b8b1', lon: '#3ddc97', bidrag: '#3ddc97', 'annan-inkomst': '#3ddc97',
+};
+const EXTRA = ['#ff9de2', '#9be15d', '#8fa6ff', '#ffc27a', '#5fe0cf', '#f28cff', '#ffe07a', '#7ad0ff'];
+export function categoryColor(id: string): string {
+  if (COLORS[id]) return COLORS[id];
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return EXTRA[h % EXTRA.length];
+}
+
 export const INCOME_IDS = new Set(['lon', 'bidrag', 'annan-inkomst']);
 
 export function allCategories(custom: CustomCategory[]): Category[] {
