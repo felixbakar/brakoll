@@ -1,36 +1,19 @@
 import { useEffect, useState } from 'react';
-import { occurrences, type Occ } from '../core/bills.ts';
-import { billFromRecurring, decodeText, findTwins, isDone, matchRows, tidyName, parseCsv, readTable, type Balance, type BankFile, type BankRow, type Match, type Recurring } from '../core/bankfile.ts';
+import { billFromRecurring, decodeText, parseCsv, readTable, tidyName, type BankRow, type Recurring } from '../core/bankfile.ts';
 import { allCategories, guessCategory, guessIncome, INCOME_IDS } from '../core/categories.ts';
-import { addDays, nthDay, formatDate } from '../core/dates.ts';
-import { findUnlisted } from '../core/economy.ts';
+import { nthDay, formatDate } from '../core/dates.ts';
 import { formatKr } from '../core/money.ts';
 import { parseBill } from '../core/parse-bill.ts';
 import { readStatement } from '../core/pdf-statement.ts';
 import { invoiceText, PdfError, readPdf } from '../core/pdf.ts';
 import { readXlsx } from '../core/xlsx.ts';
-import { addRecurring, importBank, knownHashes, type Same } from '../data/actions.ts';
+import { planImport, type Plan } from '../core/import-plan.ts';
+import { addRecurring, importBank } from '../data/actions.ts';
 import { getState, useApp } from '../data/store.ts';
 import { Button, CategoryIcon, cx, Section, Sheet, Toggle, pickFile } from './parts.tsx';
 import { closeSheet } from './shell.ts';
 import { openInvoice } from './invoice.tsx';
 import { Icon } from './icons.tsx';
-
-interface Plan { matches: Match[]; rest: BankRow[]; same: Same[]; known: number; skipped: number; recurring: Recurring[]; balance: Balance | null }
-
-function plan({ rows, skipped, balance }: BankFile): Plan {
-  const { data, recs, today } = getState();
-  const seen = knownHashes(), inFile = new Set(rows.map((r) => r.hash));
-  const news = rows.filter((r) => !seen.has(r.hash));
-  const dates = rows.map((r) => r.date).sort();
-  const open: Occ[] = occurrences(data.bills, recs, addDays(dates[0], -30), addDays(dates[dates.length - 1], 30), today).filter((o) => o.status !== 'skipped' && !(o.rec?.txHash && inFile.has(o.rec.txHash)));
-  const pairs = matchRows(news, open), used = new Set(pairs.map((m) => m.row.hash));
-  // Parts of a bill are purchases as far as the bank knows, so they are looked for the same way.
-  const parts = occurrences(data.bills, recs, addDays(dates[0], -120), addDays(dates[dates.length - 1], 120), today).flatMap((occ) => (occ.rec?.parts ?? []).map((part, i) => ({ occ, part, txn: { id: `${occ.id}#${i}`, createdAt: 0, updatedAt: 0, date: part.date, amount: part.amount, kind: 'expense' as const, category: '', text: occ.bill.name, hash: part.hash } })));
-  const twins = findTwins(news.filter((r) => !used.has(r.hash)), rows, [...parts.map((p) => p.txn), ...data.txns]).map(({ row, txn }): Same => { const p = parts.find((x) => x.txn === txn); return p ? { row, occ: p.occ, part: p.part } : { row, txn }; });
-  for (const t of twins) used.add(t.row.hash);
-  return { matches: pairs.filter((m) => !isDone(m.occ)), same: [...pairs.filter((m) => isDone(m.occ)), ...twins], rest: news.filter((r) => !used.has(r.hash)), known: rows.length - news.length, skipped, recurring: findUnlisted(data, today, rows), balance: balance && balance.date <= today && balance.date >= (data.settings.balance?.date ?? '') ? balance : null };
-}
 
 const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
@@ -71,7 +54,7 @@ export function ImportSheet({ file }: { file?: File } = {}) {
         if (bill && bill.amount !== null && bill.found.length > 1) { closeSheet(); openInvoice(bill, f); return; }
         setError('Hittade inga rader med datum och belopp i filen. Välj en lista med transaktioner, som CSV, Excel eller PDF.'); return;
       }
-      setP(plan(table));
+      { const s = getState(); setP(planImport(table, s.data, s.recs, s.today)); }
     } catch (e) {
       const code = e instanceof PdfError ? e.code : '';
       if (!code) console.error('import failed', e);

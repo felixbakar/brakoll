@@ -1,7 +1,7 @@
 import { guessCategory, guessIncome, INCOME_IDS } from './categories.ts';
 import { addMonths, diffDays, isISO, make, parts, type ISO } from './dates.ts';
 import { parseAmount, type Ore } from './money.ts';
-import type { Occ } from './bills.ts';
+import { partsSum, type Occ } from './bills.ts';
 import type { Txn } from './types.ts';
 
 export interface BankRow { date: ISO; amount: Ore; text: string; hash: string }
@@ -132,10 +132,18 @@ export function nameLikeness(a: string, b: string): number {
   return hits / x.length;
 }
 
+/** Likeness in either direction. A phone or account number says as much as a name. */
+function sameWords(a: string, b: string): number {
+  const long = (s: string) => new Set(s.replace(/[\s+-]/g, '').match(/\d{7,}/g) ?? []), x = long(a);
+  return Math.max(nameLikeness(a, b), nameLikeness(b, a), [...long(b)].some((n) => x.has(n)) ? 1 : 0);
+}
+
 export interface Match { row: BankRow; occ: Occ; score: number }
 
 /** Already ticked off with a known amount. Such a bill can still own a bank row. */
 export const isDone = (o: Occ): boolean => o.status === 'paid' && !o.rec?.approx;
+/** What the bank shows for a bill: the whole of it, or the last part when some was paid earlier. */
+export const finalPayment = (o: Occ): Ore => (isDone(o) || o.status === 'paid' ? o.amount - partsSum(o.rec) : o.left);
 
 /**
  * Pairs bank rows with bills. Name, amount and date must agree together: the same
@@ -150,11 +158,11 @@ export function matchRows(rows: BankRow[], open: Occ[]): Match[] {
       if ((row.amount < 0) !== (occ.bill.kind === 'bill')) continue;
       const days = Math.min(...[occ.due, occ.payBy, occ.rec?.paidOn].filter((d) => !!d).map((d) => Math.abs(diffDays(d!, row.date))));
       if (days > 25) continue;
-      const amount = Math.abs(row.amount), want = isDone(occ) ? occ.amount : occ.left;
+      const amount = Math.abs(row.amount), want = finalPayment(occ);
       const off = want ? Math.abs(amount - want) / want : 1;
       const like = nameLikeness(occ.bill.name, row.text);
       const exact = off < 0.0015;
-      if (isDone(occ) && amount !== occ.amount) continue;
+      if (isDone(occ) && amount !== want) continue;
       let score = 0;
       if (exact) score += 50;
       else if (occ.bill.variable && off < 0.6) score += 25 - off * 20;
@@ -200,7 +208,8 @@ export function findTwins(rows: BankRow[], file: BankRow[], txns: Txn[]): { row:
   }
   const all: { row: BankRow; txn: Txn; score: number }[] = [];
   for (const row of rows) for (const txn of byAmount.get(`${row.amount < 0 ? 'expense' : 'income'}${Math.abs(row.amount)}`) ?? []) {
-    const days = Math.abs(diffDays(txn.date, row.date)), like = Math.max(nameLikeness(txn.text, row.text), nameLikeness(row.text, txn.text));
+    // The fingerprint keeps the bank's own words, also when the user has written something else.
+    const days = Math.abs(diffDays(txn.date, row.date)), like = Math.max(sameWords(txn.text, row.text), txn.hash ? sameWords(txn.hash.split('|')[2] ?? '', row.text) : 0);
     if (days > 4 || (txn.hash && !like) || (!like && days > 2)) continue;
     all.push({ row, txn, score: like * 10 - days });
   }

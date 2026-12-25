@@ -2,6 +2,13 @@
 
 Newest version first.
 
+## 2.7.1 – 2026-12-25
+
+- Fixed: the same days read again as another kind of file, such as first PDF and then CSV, could add a purchase twice when it had been typed in by hand or was a Swish payment.
+- Fixed: when a bill had been paid in parts and then ticked off, the last payment in the bank file was added as a purchase.
+- New test: 300 random economies where the bank statement is the answer. Every krona must be counted exactly once after an import, whatever was ticked, paid in parts or typed in before.
+- A segment in the ring is drawn in green when its bill is ticked off.
+
 ## 2.7.0 – 2026-12-25
 
 - The year ahead: what the bills cost month by month for the next twelve months, which month is the most expensive and which rare bills make it so.

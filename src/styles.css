@@ -121,6 +121,10 @@ a.btn { text-decoration: none; color: inherit; }
 .stub { cursor: pointer; outline: none; }
 .stub:focus-visible .ring-seg { stroke: var(--ink); }
 .stub-paid .ring-seg, .ring-paid { stroke: url(#ring-paid); }
+.stub-paid .ring-seg { stroke-dasharray: 1.02 2; animation: draw .5s calc(var(--i) * 22ms) cubic-bezier(.3, .7, .3, 1) backwards; }
+@keyframes draw { from { stroke-dashoffset: 1.02; } }
+.gauge-fill { animation: turn .6s cubic-bezier(.3, .7, .3, 1) backwards; }
+@keyframes turn { from { stroke-dasharray: 0 999; } }
 .stub-overdue .ring-seg { stroke: var(--red-fill); }
 .stub-soon .ring-seg { stroke: var(--amber-fill); }
 .hero-done .ring svg { filter: drop-shadow(0 0 22px color-mix(in srgb, var(--accent) 45%, transparent)); }
