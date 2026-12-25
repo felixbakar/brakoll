@@ -241,6 +241,9 @@ svg { display: block; flex: none; }
 .goal { background: var(--card); border-radius: 24px; padding: 18px; box-shadow: var(--lift); }
 .goal-top { display: flex; gap: 18px; align-items: center; }
 .goal-top h2 { font-size: 20px; }
+.goal-top > div:last-child { flex: 1; min-width: 0; }
+.goal-top p.num, .gaugecard .num { white-space: normal; }
+.goals > *, .gauges > *, .tiles > * { min-width: 0; }
 .goal .gauge-in b { font: 700 20px var(--display); }
 .goal .row { margin-top: 16px; }
 .ring-donut { width: min(82%, 270px); margin: 6px auto 20px; }
