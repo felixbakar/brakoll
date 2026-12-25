@@ -139,11 +139,22 @@ export function occurrences(bills: Bill[], recs: RecMap, from: ISO, to: ISO, tod
   }
   return out
     .filter((o) => o.due >= from && o.due <= to)
-    .sort((a, b) => a.due.localeCompare(b.due) || b.amount - a.amount || a.bill.name.localeCompare(b.bill.name, 'sv'));
+    .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : b.amount - a.amount || a.bill.name.localeCompare(b.bill.name, 'sv')));
 }
+
+/** The answer goes years back and one screen asks for it several times, so the last one is kept. */
+const lateOf = new WeakMap<RecMap, { bills: Bill[]; today: ISO; list: Occ[] }>();
 
 /** Everything still unpaid from before today, however old. */
 export function overdue(bills: Bill[], recs: RecMap, today: ISO): Occ[] {
+  const old = lateOf.get(recs);
+  if (old && old.bills === bills && old.today === today) return [...old.list];
+  const list = findOverdue(bills, recs, today);
+  lateOf.set(recs, { bills, today, list });
+  return [...list];
+}
+
+function findOverdue(bills: Bill[], recs: RecMap, today: ISO): Occ[] {
   const live = bills.filter((b) => b.kind === 'bill' && !b.deletedAt);
   if (!live.length) return [];
   let first = today;

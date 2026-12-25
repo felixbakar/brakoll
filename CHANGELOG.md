@@ -2,6 +2,10 @@
 
 Newest version first.
 
+## 2.2.1 – 2026-12-25
+
+- The start page opens about four times faster with several years of bills, and the forecast about twice as fast.
+
 ## 2.2.0 – 2026-12-25
 
 - PDF invoices: choose the file from the mail and the form is filled in with sender, amount, due date, account number and OCR. The PDF is kept with the bill. Files protected against editing work too, and scanned ones are read through their QR code. Everything happens in the phone, with a reader of our own and no libraries.
