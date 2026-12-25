@@ -208,7 +208,7 @@ export const tests = [
     await (await c).setFiles({ name: 'k.csv', mimeType: 'text/csv', buffer: Buffer.from('Datum;Text;Belopp;Saldo\n' + rows.map((r) => '2026-' + r.join(';')).join('\n')) });
     await has(sheet(page), 'Uppdatera saldot'); await sheet(page).getByRole('button', { name: 'Lägg till alla 3' }).click(); await saved(page);
     await sheet(page).getByRole('button', { name: 'Klar' }).click(); await page.waitForSelector('dialog', { state: 'detached' }); await saved(page);
-    await go(page, 'hem'); await has(page.locator('.ring-in'), 'Allt är betalt 398 kr 2 av 2 betalda'); await page.reload(); await has(page.locator('.ring-in'), '2 av 2 betalda');
+    await go(page, 'hem'); await has(page.locator('.hero'), 'Allt är betalt 398 kr'); await has(page.locator('.hero'), '2 av 2 betalda'); await page.reload(); await has(page.locator('.hero'), '2 av 2 betalda');
     await go(page, 'mer/utgifter'); await has(page.locator('main'), 'Inget inlagt än');
     await go(page, 'analys'); await has(page.locator('main'), 'På kontot nu 15 000 kr'); await has(page.locator('main'), 'Lön'); await has(page.locator('main'), 'Gymmet Årjäng');
   }],
@@ -267,6 +267,17 @@ export const tests = [
     await page.evaluate(() => window.keyboard(0)); assert.ok((await box(s.getByRole('button', { name: 'Lägg till räkning' }))).y > 650); await ctx.close();
   }],
 
+  ['colour means left to pay, and leaves when a bill is paid', async ({ browser, url }) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'sv-SE', timezoneId: 'Europe/Stockholm', reducedMotion: 'no-preference' }), page = await ctx.newPage(); await page.clock.setFixedTime(new Date('2026-12-25T09:30:00+01:00'));
+    await page.goto(url); await addBill(page, { name: 'Hyra', amount: '6450', due: '2026-12-28' }); await addBill(page, { name: 'Bredband', amount: '399', due: '2026-12-28' }); await go(page, 'hem');
+    const color = (l) => l.evaluate((e) => getComputedStyle(e).backgroundColor), strip = page.locator('.strip .stub'), main = page.locator('main');
+    assert.equal(await main.locator('.ticket').count(), 2); assert.equal(await color(main.locator('.ticket', { hasText: 'Hyra' })), 'rgb(110, 168, 255)'); assert.equal(await strip.count(), 2);
+    const wide = await strip.evaluateAll((l) => l.map((e) => e.getBoundingClientRect().width)); assert.ok(Math.max(...wide) > 2 * Math.min(...wide));
+    await main.getByRole('button', { name: 'Hyra, markera som betald' }).click(); await main.locator('.ticket').nth(1).waitFor({ state: 'detached' });
+    await has(main, 'Betalda'); assert.equal(await main.locator('.occ-paid', { hasText: 'Hyra' }).count(), 1); assert.equal(await main.locator('.strip .stub-paid').count(), 1); assert.notEqual(await color(main.locator('.strip .stub-paid')), 'rgb(110, 168, 255)');
+    await main.locator('.strip .stub-paid').click(); await has(sheet(page).locator('.stubcard-paid .pill'), 'Betald fre 25 dec'); await ctx.close();
+  }],
+
   ['the search answers questions', async ({ page, url }) => {
     await demo(page, url); await page.getByRole('button', { name: 'Sök', exact: true }).click();
     const s = sheet(page), box = s.getByRole('searchbox'), answer = s.locator('.answer');
@@ -316,7 +327,7 @@ export const tests = [
     await sheet(page).getByLabel('Hur mycket betalade du?').fill('2000'); await has(sheet(page), 'Sedan är 4 450 kr kvar');
     await sheet(page).getByRole('button', { name: 'Spara' }).click();
     await has(sheet(page), 'Kvar att betala'); await has(sheet(page).locator('.cell-hero'), '4 450 kr'); await has(sheet(page), '2 000 kr av 6 450 kr');
-    await page.keyboard.press('Escape'); await has(row(page, 'Hyra'), 'kvar av 6 450 kr'); assert.equal(await page.locator('.ring .ring-paid').count(), 1);
+    await page.keyboard.press('Escape'); await has(row(page, 'Hyra'), 'kvar av 6 450 kr'); assert.match(await page.locator('.strip .stub[aria-label^="Hyra"]').getAttribute('style'), /--part: 31%/);
     await row(page, 'Hyra').locator('.occ-main').click(); await sheet(page).getByRole('button', { name: 'Betala en del' }).click();
     await sheet(page).getByLabel('Hur mycket betalade du?').fill('4450'); await has(sheet(page), 'Då är hela räkningen betald');
     await sheet(page).getByRole('button', { name: 'Betald helt' }).click(); await has(sheet(page).locator('.pill'), 'Betald'); await has(sheet(page).locator('.cell-hero'), '6 450 kr');
@@ -817,7 +828,7 @@ export const tests = [
     }, all);
     await page.goto(url); await page.waitForSelector('main');
     await store(saved);
-    await page.reload(); await has(page.locator('.ring-in'), '4 av 9 betalda');
+    await page.reload(); await has(page.locator('.hero'), '4 av 9 betalda');
     for (const r of ['rakningar', 'analys', 'mer/budget', 'mer/sparmal', 'mer/lan', 'mer/delat', 'mer/abonnemang', 'mer/utgifter', 'mer/manadsrapport', 'mer/lonedag']) { await go(page, r); await page.waitForSelector('main h1'); }
     await page.reload(); await page.waitForSelector('main h1');
     const now = Object.entries(await store(Object.fromEntries(Object.keys(saved).map((k) => [k, []]))));

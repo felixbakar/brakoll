@@ -1,6 +1,6 @@
 {
   "name": "brakoll",
-  "version": "2.13.1",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "Bills and personal finance in the phone. Static PWA for GitHub Pages.",

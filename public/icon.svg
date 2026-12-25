@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs><radialGradient id="b" cx=".5" cy="0" r="1.1"><stop offset="0" stop-color="#155a45"/><stop offset="1" stop-color="#07120f"/></radialGradient><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="330" y1="90" x2="230" y2="420"><stop offset="0" stop-color="#86f5bd"/><stop offset="1" stop-color="#1fc08c"/></linearGradient></defs>
-  <rect width="512" height="512" rx="112" fill="url(#b)"/>
-  <g id="m" fill="none" stroke-width="44" stroke-linecap="round"><path d="M289.6 109.8A150 150 0 0 1 335.6 128.8" stroke="url(#g)"/><path d="M383.2 176.4A150 150 0 0 1 402.2 222.4" stroke="url(#g)"/><path d="M402.2 289.6A150 150 0 0 1 383.2 335.6" stroke="url(#g)"/><path d="M335.6 383.2A150 150 0 0 1 289.6 402.2" stroke="url(#g)"/><path d="M222.4 402.2A150 150 0 0 1 176.4 383.2" stroke="url(#g)"/><path d="M128.8 335.6A150 150 0 0 1 109.8 289.6" stroke="url(#g)"/><path d="M109.8 222.4A150 150 0 0 1 128.8 176.4" stroke="#ffb638"/><path d="M176.4 128.8A150 150 0 0 1 222.4 109.8" stroke="#2f5448"/><path d="m200 258 40 40 76-84" stroke="#f1f8f5" stroke-width="40" stroke-linejoin="round"/></g>
+  <rect width="512" height="512" rx="112" fill="#000"/>
+  <g id="m"><path fill="#6ea8ff" d="M112 104h210a18 18 0 0 0 36 0h42a28 28 0 0 1 28 28v36a28 28 0 0 1-28 28h-42a18 18 0 0 0-36 0H112a28 28 0 0 1-28-28v-36a28 28 0 0 1 28-28z"/>
+  <path fill="#ffd15c" d="M112 210h210a18 18 0 0 0 36 0h42a28 28 0 0 1 28 28v36a28 28 0 0 1-28 28h-42a18 18 0 0 0-36 0H112a28 28 0 0 1-28-28v-36a28 28 0 0 1 28-28z"/>
+  <path fill="#3ddc84" d="M112 316h288a28 28 0 0 1 28 28v36a28 28 0 0 1-28 28H112a28 28 0 0 1-28-28v-36a28 28 0 0 1 28-28z"/>
+  <path fill="none" stroke="#00210f" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" d="m226 363 22 22 42-45"/></g>
 </svg>

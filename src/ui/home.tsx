@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isAutomatic, occurrences, overdue } from '../core/bills.ts';
+import { categoryColor } from '../core/categories.ts';
 import { addDays, addMonthKey, diffDays, formatDate, monthName, relative, type MonthKey } from '../core/dates.ts';
 import { forecast, insights, summarize, type Insight } from '../core/economy.ts';
 import { formatKr, formatKrRounded } from '../core/money.ts';
@@ -16,8 +17,8 @@ import { RestoreSheet, backupAge } from './backup.tsx';
 import { OccList, OccSheet, PaySheet, PayRound, sumOf } from './occ.tsx';
 import { SearchSheet } from './search.tsx';
 import { inTrial, TrialNote } from './trial.tsx';
-import { Button, CategoryIcon, cx, IconButton, Page, Section, Sheet, Tile } from './parts.tsx';
-import { BillRing } from './rings.tsx';
+import { Button, cx, IconButton, Page, Section, Sheet, Tile } from './parts.tsx';
+import { MonthStrip } from './rings.tsx';
 import { TxnForm } from './txn.tsx';
 import { go, openSheet } from './shell.ts';
 import { Icon } from './icons.tsx';
@@ -75,7 +76,7 @@ export function HomePage() {
   const { data, recs, today } = s;
   useEffect(() => { document.title = 'Bra koll'; }, []);
   const now = periodOf(today, data.settings.periodDay);
-  const [key, setKey] = useState<MonthKey>(now);
+  const [key, setKey] = useState<MonthKey>(now), [allPaid, setAllPaid] = useState(false);
   const sum = useMemo(() => summarize(data, recs, key, today), [data, recs, key, today]);
   const late = useMemo(() => overdue(data.bills, recs, today), [data.bills, recs, today]);
   const next = useMemo(() => occurrences(data.bills, recs, addDays(today, -7), addDays(today, 45), today, data.settings.soonDays).filter((o) => o.bill.kind === 'bill' && (o.status === 'soon' || o.status === 'upcoming')), [data, recs, today]);
@@ -96,21 +97,20 @@ export function HomePage() {
   const act = soon.filter((o) => !isAutomatic(o.bill)), auto = soon.filter((o) => isAutomatic(o.bill));
   const later = act.length || late.length ? [] : next.filter((o) => !isAutomatic(o.bill) && o.status === 'upcoming').slice(0, 3);
   const age = backupAge(data.settings.lastBackup);
-  const pay = [...late, ...act];
+  const pay = [...late, ...act], big = formatKr(done ? sum.billTotal : sum.billLeft);
+  const paid = sum.bills.filter((o) => o.status === 'paid');
   return (
     <main className="page page-home">
-      <header className="home-head"><h1>Bra koll</h1><IconButton icon="search" label="Sök" onClick={() => openSheet(<SearchSheet />)} /><MonthNav value={key} onChange={setKey} /></header>
+      <header className="home-head"><h1 className="sr">Bra koll</h1><MonthNav value={key} onChange={setKey} /><IconButton icon="search" label="Sök" onClick={() => openSheet(<SearchSheet />)} /></header>
       <section className={cx('hero', done && 'hero-done')} aria-label={monthName(key, today)} onTouchStart={swipe.start} onTouchEnd={swipe.end}>
-        <BillRing list={sum.bills.filter((o) => o.status !== 'skipped')} onOpen={(o) => openSheet(<OccSheet id={o.id} due={o.due} />)}>
-          {sum.activeCount === 0
-            ? <><span className="hero-label">Inga räkningar</span><b className="hero-sum num">0 kr</b><span className="hero-sub">i {monthName(key, today)}</span></>
-            : <>
-              {done && <span className="hero-check"><Icon name="check" size={26} /></span>}
-              <span className="hero-label">{done ? 'Allt är betalt' : 'Kvar att betala'}</span>
-              <b className={cx('hero-sum num', formatKr(done ? sum.billTotal : sum.billLeft).length > 9 && 'hero-long')}>{formatKr(done ? sum.billTotal : sum.billLeft)}</b>
-              <span className="hero-sub">{sum.paidCount} av {sum.activeCount} betalda</span>
-            </>}
-        </BillRing>
+        {sum.activeCount === 0
+          ? <><span className="hero-label">Inga räkningar</span><b className="hero-sum num">0 kr</b><span className="hero-sub">i {monthName(key, today)}</span></>
+          : <>
+            <span className="hero-label">{done ? 'Allt är betalt' : 'Kvar att betala'}</span>
+            <b className={cx('hero-sum num', big.length > 11 ? 'hero-longer' : big.length > 8 && 'hero-long')}>{big}</b>
+            <MonthStrip list={sum.bills.filter((o) => o.status !== 'skipped')} onOpen={(o) => openSheet(<OccSheet id={o.id} due={o.due} />)} />
+            <span className="hero-sub">{sum.paidCount} av {sum.activeCount} betalda</span>
+          </>}
         {hasEconomy && <button type="button" className="tear" aria-label="Visa hur det räknas" onClick={() => openSheet(<MonthSheet period={key} />)}>
           <span><small>{sum.left < 0 ? 'Fattas efter allt' : 'Över efter allt'}</small><b className={cx('num', sum.left < 0 && 'minus')}>{formatKrRounded(Math.abs(sum.left))}</b></span>
           {sum.daysLeft > 0 && sum.left > 0 && key === now
@@ -121,10 +121,10 @@ export function HomePage() {
       </section>
 
       <nav className="quickbar" aria-label="Snabbval">
-        <button type="button" disabled={!pay.length} onClick={() => openSheet(<PayRound list={pay} />)}><Tile icon="check" color="#3ddc97" /><span>Betala{pay.length ? ` ${pay.length}` : ''}</span></button>
-        <button type="button" onClick={() => openSheet(<ScanSheet />)}><Tile icon="qr" color="#6ea8ff" /><span>Skanna</span></button>
-        <button type="button" onClick={() => openSheet(<TxnForm />)}><Tile icon="basket" color="#ffbe3d" /><span>Nytt köp</span></button>
-        <button type="button" onClick={() => openSheet(<ImportSheet />)}><Tile icon="bank" color="#b49bff" /><span>Bankfil</span></button>
+        <button type="button" className="quick-pay" disabled={!pay.length} onClick={() => openSheet(<PayRound list={pay} />)}><Icon name="check" size={20} /><span>Betala{pay.length ? ` ${pay.length}` : ''}</span></button>
+        <button type="button" onClick={() => openSheet(<ScanSheet />)}><Icon name="qr" size={24} /><span>Skanna</span></button>
+        <button type="button" onClick={() => openSheet(<TxnForm />)}><Icon name="basket" size={24} /><span>Nytt köp</span></button>
+        <button type="button" onClick={() => openSheet(<ImportSheet />)}><Icon name="bank" size={24} /><span>Bankfil</span></button>
       </nav>
 
       <InstallTip />
@@ -138,6 +138,8 @@ export function HomePage() {
       {act.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(act))}><OccList list={act} /></Section>}
       {later.length > 0 && <Section title="Härnäst" aside={relative(later[0].payBy, today)}><OccList list={later} /></Section>}
       {auto.length > 0 && <Section title="Dras av sig själv" aside={formatKr(sumOf(auto))}><OccList list={auto} /></Section>}
+
+      {paid.length > 0 && <Section title="Betalda" aside={formatKr(sumOf(paid))}><OccList list={allPaid ? paid : paid.slice(0, 4)} />{paid.length > 4 && !allPaid && <Button full onClick={() => setAllPaid(true)}>Visa alla {paid.length}</Button>}</Section>}
 
       {fc ? <Section title="Så länge räcker pengarna" aside={<button type="button" className="textlink" onClick={() => go('analys')}>Hela prognosen</button>}>
         <p className="lead">{fc.low.balance < 0 ? <>Kontot går på minus <b>{formatDate(fc.points.find((p) => p.balance < 0)!.date, today)}</b>.</> : <>Som lägst har du <b className="num">{formatKrRounded(fc.low.balance)}</b>, {formatDate(fc.low.date, today)}.</>}</p>
@@ -163,9 +165,10 @@ function Tips({ list }: { list: Insight[] }) {
   </>;
 }
 
-/** The gauge half filled: what the empty page turns into. */
-function WelcomeRing() {
-  return <div className="welcome-ring" aria-hidden="true">{['boende', 'el', 'internet', 'streaming', 'forsakring'].map((c) => <CategoryIcon key={c} id={c} />)}</div>;
+/** What the app is about, in one picture: colour is left to pay, no colour is done. */
+function WelcomeTickets() {
+  const rows: [string, string, string, string, boolean][] = [['boende', 'home', 'Hyra', '6 450 kr', false], ['el', 'bolt', 'El', '612 kr', false], ['streaming', 'play', 'Netflix', '149 kr', true]];
+  return <div className="welcome-art" aria-hidden="true">{rows.map(([c, icon, name, sum, paid]) => <div key={c} className={paid ? 'occ occ-paid' : 'occ ticket'} style={{ '--c': categoryColor(c) }}><span className="occ-main"><Tile icon={icon} color={categoryColor(c)} /><span className="occ-text"><b>{name}</b></span><span className="occ-sum"><b className="num">{sum}</b></span></span><i className="punch">{paid && <Icon name="check" size={22} />}</i></div>)}</div>;
 }
 
 function Welcome() {
@@ -173,7 +176,7 @@ function Welcome() {
   return (
     <Page title="Bra koll">
       <section className="hero hero-welcome">
-        <WelcomeRing />
+        <WelcomeTickets />
         <h2 className="welcome-title">Lägg in dina räkningar</h2>
         <p className="hero-sub">Sedan ser du varje månad vad som är betalt, vad som är kvar och när det ska betalas.</p>
         <div className="welcome-actions">

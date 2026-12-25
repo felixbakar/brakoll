@@ -2,6 +2,15 @@
 
 Newest version first.
 
+## 3.0.0 – 2026-12-25
+
+- A new look from the ground up, with one idea: colour means left to pay. A bill that has to be paid is a ticket in the colour of its category. When it is ticked off the colour drains away, and its page gets a stamp.
+- The start page leads with what is left, in very large numbers, and a strip with one piece per bill, as wide as the bill is big. Paid bills are listed there too.
+- Everything around the bills is black and white with narrow numbers (Big Shoulders). Lists lie straight on the page instead of in boxes, green is only used for what is paid, and the menu is a plain bar.
+- The light theme follows the same idea. New app icon.
+- Long names and large amounts have room on narrow phones.
+- Nothing about what is saved has changed.
+
 ## 2.13.1 – 2026-12-25
 
 - Fixed: on the first day of a month, such as payday, the search counted shared bills in full instead of only your part.

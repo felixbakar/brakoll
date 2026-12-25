@@ -52,7 +52,7 @@ function MonthList({ bills, incomes, total, left }: { bills: Occ[]; incomes: Occ
   const open = [...late, ...soon, ...up].filter((o) => !o.bill.variable || o.rec?.amount != null);
   if (!bills.length && !incomes.length) return <Empty icon="calendar" title="Inget den här månaden" text="Räkningar som har förfallodag i månaden hamnar här." />;
   return <>
-    <p className="monthsum"><span>Kvar <b className="num">{formatKr(left)}</b></span><span>Totalt <b className="num">{formatKr(total)}</b></span></p>
+    <div className="monthsum tiles"><div className="tile"><small>Kvar</small> <b className="num">{formatKr(left)}</b></div><div className="tile"><small>Totalt</small> <b className="num">{formatKr(total)}</b></div></div>
     {late.length > 0 && <Section title="Försenade" aside={formatKr(sumOf(late))} tone="bad"><OccList list={late} /></Section>}
     {soon.length > 0 && <Section title="Betala nu" aside={formatKr(sumOf(soon))}><OccList list={soon} /></Section>}
     {up.length > 0 && <Section title="Senare" aside={formatKr(sumOf(up))}><OccList list={up} /></Section>}
@@ -94,7 +94,7 @@ function Calendar({ from, to, list }: { from: ISO; to: ISO; list: Occ[] }) {
       ))}
     </div>
     <ul className="legend"><li><em className="pip pip-paid" />Betald</li><li><em className="pip pip-upcoming" />Obetald</li><li><em className="pip pip-overdue" />Försenad</li><li><em className="pip pip-in" />Inkomst</li></ul>
-    {picked && <Section title={formatDate(picked, today)} aside={holidayName(picked) ?? undefined}>{byDay.get(picked)?.length ? <OccList list={byDay.get(picked)!} /> : <p className="lead">Inget den här dagen.</p>}</Section>}
+    {picked && <Section title={formatDate(picked, today).replace(/^./, (c) => c.toUpperCase())} aside={holidayName(picked) ?? undefined}>{byDay.get(picked)?.length ? <OccList list={byDay.get(picked)!} /> : <p className="lead">Inget den här dagen.</p>}</Section>}
   </>;
 }
 
@@ -123,7 +123,7 @@ function AllBills() {
   const groups = [...cats].sort((a, b) => year(b[1]) - year(a[1]));
   const incomes = live.filter((b) => b.kind === 'income' && active(b)), old = live.filter((b) => !active(b));
   return <>
-    <p className="monthsum"><span>I snitt per månad <b className="num">{formatKrRounded(year(bills) / 12)}</b></span><span>Per år <b className="num">{formatKrRounded(year(bills))}</b></span></p>
+    <div className="tiles"><div className="tile"><small>I snitt per månad</small><b className="num">{formatKrRounded(year(bills) / 12)}</b></div><div className="tile"><small>Per år</small><b className="num">{formatKrRounded(year(bills))}</b></div></div>
     {groups.map(([c, l]) => <Section key={c} title={categoryOf(c, data.settings.categories).name} aside={`${formatKrRounded(year(l) / 12)} per mån`}><ul className="occs">{l.map((b) => <BillLine key={b.id} b={b} />)}</ul></Section>)}
     {incomes.length > 0 && <Section title="Inkomster"><ul className="occs">{incomes.map((b) => <BillLine key={b.id} b={b} />)}</ul></Section>}
     {old.length > 0 && <Section title="Pausade och avslutade"><ul className="occs">{old.map((b) => <BillLine key={b.id} b={b} />)}</ul></Section>}
