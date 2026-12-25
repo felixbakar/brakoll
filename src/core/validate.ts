@@ -48,7 +48,7 @@ export function readRec(v: unknown): Rec | null {
   if (!r || !idOk(r.id) || !idOk(r.billId) || !isISO(r.nominal) || r.id !== `${r.billId}|${r.nominal}`) return null;
   return {
     ...(r as object), ...base(r), billId: r.billId, nominal: r.nominal, status: r.status === 'paid' || r.status === 'skipped' ? r.status : null,
-    paidOn: iso(r.paidOn), amount: typeof r.amount === 'number' ? int(r.amount, 0, 0) : null, due: iso(r.due), note: str(r.note), auto: bool(r.auto), settledOn: iso(r.settledOn),
+    paidOn: iso(r.paidOn), amount: typeof r.amount === 'number' ? int(r.amount, 0, 0) : null, due: iso(r.due), note: str(r.note), auto: bool(r.auto), approx: bool(r.approx), settledOn: iso(r.settledOn),
     files: Array.isArray(r.files) ? r.files.filter(idOk) : [], txHash: typeof r.txHash === 'string' ? r.txHash : null,
   };
 }

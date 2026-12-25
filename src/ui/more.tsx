@@ -4,7 +4,7 @@ import { allCategories, categoryOf, INCOME_IDS } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, isISO, monthName } from '../core/dates.ts';
 import { billAccount, goalSaved, owedToMe, summarize } from '../core/economy.ts';
 import { toIcs } from '../core/ics.ts';
-import { describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
+import { balanceNow, describeMonths, payoffPlan, type Strategy } from '../core/loans.ts';
 import { formatKr, formatKrRounded, toInput } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
 import type { Bill, Entity, Goal, Loan } from '../core/types.ts';
@@ -22,7 +22,7 @@ export function MorePage() {
   const { data, recs, today } = useApp();
   const subs = data.bills.filter((b) => b.subscription && !b.deletedAt && !b.paused && nextOpen(b, recs, today));
   const owed = owedToMe(data, recs, today).reduce((s, x) => s + x.amount, 0);
-  const debt = data.loans.filter((l) => !l.deletedAt).reduce((s, l) => s + l.balance, 0);
+  const debt = data.loans.filter((l) => !l.deletedAt).reduce((s, l) => s + balanceNow(l, today), 0);
   const saved = data.goals.filter((g) => !g.deletedAt).reduce((s, g) => s + goalSaved(g), 0);
   const trash = [...data.bills, ...data.txns, ...data.goals, ...data.loans].filter((x) => x.deletedAt && x.deletedAt > Date.now() - 60 * 864e5).length;
   return (
@@ -153,7 +153,7 @@ export function GoalsPage() {
 function LoanForm({ loan }: { loan?: Loan }) {
   const { today } = useApp();
   const [name, setName] = useState(loan?.name ?? '');
-  const b = useAmount(loan?.balance ?? null), p = useAmount(loan?.payment ?? null), f = useAmount(loan?.fee || null);
+  const b = useAmount(loan ? balanceNow(loan, today) : null), p = useAmount(loan?.payment ?? null), f = useAmount(loan?.fee || null);
   const [rate, setRate] = useState(loan ? String(loan.rate).replace('.', ',') : '');
   const r = Number(rate.replace(',', '.') || 0), okRate = Number.isFinite(r) && r >= 0 && r < 1000;
   const ok = name.trim() && b.value !== null && b.value >= 0 && p.value !== null && p.value >= 0 && okRate;
@@ -179,7 +179,7 @@ export function LoansPage() {
   const x = Math.max(0, extra.value ?? 0);
   const base = useMemo(() => payoffPlan(loans, 0, 'avalanche', today), [data.loans, today]);
   const plan = useMemo(() => payoffPlan(loans, x, how, today), [data.loans, today, x, how]);
-  const debt = loans.reduce((s, l) => s + l.balance, 0);
+  const debt = loans.reduce((s, l) => s + balanceNow(l, today), 0);
   return (
     <Page title="Lån" backTo="mer">
       {!loans.length ? <Empty icon="percent" title="Inga lån inlagda" text="Lägg in lån, krediter och avbetalningar så ser du när du är skuldfri och vad de kostar."><Button kind="main" icon="plus" onClick={() => openSheet(<LoanForm />)}>Lägg till lån</Button></Empty> : <>
@@ -192,9 +192,9 @@ export function LoansPage() {
           {x > 0 && loans.length > 1 && <Segments label="Ordning" value={how} onChange={setHow} options={[['avalanche', 'Högst ränta först'], ['snowball', 'Minst lån först']]} />}
           {x > 0 && plan.possible && <p className="note note-good" aria-live="polite"><Icon name="check" size={18} /><span>{base.possible ? <>Klar {describeMonths(Math.max(0, base.months - plan.months))} tidigare och {formatKrRounded(base.interest - plan.interest)} billigare.</> : <>Då blir du skuldfri om {describeMonths(plan.months)}.</>}</span></p>}
         </Section>
-        <Section title="Dina lån"><ul className="occs">{loans.map((l) => { const pl = plan.loans.find((q) => q.id === l.id); return <li key={l.id}><button type="button" className="txn" onClick={() => openSheet(<LoanForm loan={l} />)}><CategoryIcon id="lan" /><span className="occ-text"><b>{l.name}</b><small>{String(l.rate).replace('.', ',')} % ränta, {formatKr(l.payment)} i månaden{pl && plan.possible ? `. Klart ${monthName(pl.doneKey, today)}, kostar ${formatKrRounded(pl.interest)}` : ''}</small></span><b className="num">{formatKrRounded(l.balance)}</b></button></li>; })}</ul></Section>
+        <Section title="Dina lån"><ul className="occs">{loans.map((l) => { const pl = plan.loans.find((q) => q.id === l.id); return <li key={l.id}><button type="button" className="txn" onClick={() => openSheet(<LoanForm loan={l} />)}><CategoryIcon id="lan" /><span className="occ-text"><b>{l.name}</b><small>{String(l.rate).replace('.', ',')} % ränta, {formatKr(l.payment)} i månaden{pl && plan.possible ? `. Klart ${monthName(pl.doneKey, today)}, kostar ${formatKrRounded(pl.interest)}` : ''}</small></span><b className="num">{formatKrRounded(balanceNow(l, today))}</b></button></li>; })}</ul></Section>
         <Button full icon="plus" onClick={() => openSheet(<LoanForm />)}>Lägg till lån</Button>
-        <p className="aside-line">Räknat med att räntan är densamma hela tiden.</p>
+        <p className="aside-line">Skulden räknas ner varje månad av sig själv, med samma ränta hela tiden. Ändra lånet om banken säger något annat.</p>
       </>}
     </Page>
   );

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyTerm, lastHandled, nextOpen, occurrences, overdue, toAutoSettle, yearlyCost } from '../../src/core/bills.ts';
+import { applyTerm, estimate, lastHandled, nextOpen, occurrences, overdue, toAutoSettle, yearlyCost } from '../../src/core/bills.ts';
 import { bill, data, rec, recMap } from './helpers.ts';
 import { balanceToday, billAccount, byCategory, forecast, insights, monthTotals, owedToMe, pace, summarize, yearReview } from '../../src/core/economy.ts';
-import { payoffPlan } from '../../src/core/loans.ts';
+import { balanceNow, payoffPlan } from '../../src/core/loans.ts';
 import { toIcs } from '../../src/core/ics.ts';
 
 const T = '2026-12-25';
@@ -181,4 +181,23 @@ test('spending pace compares the same days', () => {
   const tx = (id: string, date: string, amount: number) => ({ id, date, amount: kr(amount), kind: 'expense', category: 'mat', text: '' });
   assert.deepEqual(pace(data({ txns: [tx('a', '2026-11-10', 1000), tx('b', '2026-11-29', 9000), tx('c', '2026-12-10', 400)] }), T), { category: 'mat', now: kr(400), before: kr(1000) });
   assert.equal(pace(data({ txns: [tx('a', '2026-11-02', 1000)] }), '2026-12-04'), null);
+});
+
+test('varying bills are estimated from history', () => {
+  const b = bill({ start: '2025-01-15', variable: true, amount: kr(100) });
+  const paid = (l: [string, number][]) => recMap(...l.map(([m, a]) => rec('b1', m + '-15', { amount: kr(a) })));
+  assert.equal(estimate(b, paid([['2026-10', 500]]), '2026-11-15'), null);
+  assert.equal(estimate(b, paid([['2026-08', 9000], ['2026-09', 400], ['2026-10', 500], ['2026-11', 604]]), '2026-12-15'), kr(500));
+  // December was double the autumn last year, and this autumn has cost 10 % more.
+  assert.equal(estimate(b, paid([['2025-09', 400], ['2025-10', 400], ['2025-11', 400], ['2025-12', 800], ['2026-09', 440], ['2026-10', 440], ['2026-11', 440]]), '2026-12-15'), kr(880));
+  assert.equal(estimate({ ...b, variable: false }, paid([['2026-10', 5], ['2026-11', 5]]), '2026-12-15'), null);
+  const next = { ...b, terms: [...b.terms, { start: '2026-12-15', unit: 'month' as const, every: 1, amount: kr(999) }] };
+  assert.equal(estimate(next, paid([['2026-10', 500], ['2026-11', 500]]), '2026-12-15'), null);
+  const [o] = occurrences([b], paid([['2026-10', 500], ['2026-11', 500]]), '2026-12-01', '2026-12-31', T);
+  assert.equal(o.amount, kr(500)); assert.ok(o.estimated);
+});
+
+test('loans count themselves down', () => {
+  const l = { id: 'a', createdAt: 0, updatedAt: 0, name: 'x', balance: kr(10000), rate: 12, fee: 0, payment: kr(1100), asOf: '2026-10-25' };
+  assert.equal(balanceNow(l, '2026-11-24'), kr(10000)); assert.equal(balanceNow(l, '2026-11-25'), kr(9000)); assert.equal(balanceNow(l, T), kr(9000 + 90 - 1100)); assert.equal(balanceNow(l, '2030-01-01'), 0);
 });

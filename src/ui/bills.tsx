@@ -3,7 +3,7 @@ import { currentTerm, isAutomatic, nextOpen, occurrences, yearlyCost, type Occ }
 import { holidayName } from '../core/bankdays.ts';
 import { categoryOf } from '../core/categories.ts';
 import { addDays, addMonths, diffDays, formatDate, monthName, weekday, WEEKDAYS_SHORT, type ISO, type MonthKey } from '../core/dates.ts';
-import { priceHistory, summarize } from '../core/economy.ts';
+import { priceHistory, sameMonthLastYear, summarize } from '../core/economy.ts';
 import { formatKr, formatKrRounded, formatNumber } from '../core/money.ts';
 import { periodOf } from '../core/period.ts';
 import { describeRule, timesPerYear } from '../core/recurrence.ts';
@@ -13,7 +13,7 @@ import { useApp } from '../data/store.ts';
 import { BillForm, PasteSheet } from './bill-form.tsx';
 import { PriceChart } from './charts.tsx';
 import { MonthNav } from './home.tsx';
-import { METHOD_NAMES, OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
+import { METHOD_NAMES, occKr, OccList, OccSheet, PayRound, sumOf } from './occ.tsx';
 import { Button, CategoryIcon, Confirm, cx, Empty, IconButton, LinkRow, Page, Section, Segments, Sheet } from './parts.tsx';
 import { sendBills } from './share.tsx';
 import { back, closeSheet, go, openSheet } from './shell.ts';
@@ -104,7 +104,7 @@ export function BillLine({ b }: { b: Bill }) {
     <li><button type="button" className="txn" onClick={() => go('rakning/' + b.id)}>
       <CategoryIcon id={b.category} />
       <span className="occ-text"><b>{b.name}</b><small>{b.paused ? 'Pausad' : ended || !next ? 'Avslutad' : `${describeRule(t.unit, t.every)}, nästa ${formatDate(next.due, today)}`}</small></span>
-      <b className="num">{formatKr(next?.amount ?? t.amount)}</b>
+      <b className="num">{next ? occKr(next) : formatKr(t.amount)}</b>
     </button></li>
   );
 }
@@ -131,7 +131,8 @@ export function BillPage({ id }: { id: string }) {
   const { data, recs, today } = useApp();
   const b = data.bills.find((x) => x.id === id && !x.deletedAt);
   if (!b) return <Page title="Räkning" backTo="rakningar"><Empty icon="slip" title="Räkningen finns inte" text="Den kan ha tagits bort. Titta i papperskorgen."><Button onClick={() => go('mer/papperskorg')}>Öppna papperskorgen</Button></Empty></Page>;
-  const income = b.kind === 'income';
+  const income = b.kind === 'income', yoy = sameMonthLastYear(b, recs);
+  const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
   const t = currentTerm(b, today), next = nextOpen(b, recs, today), hist = priceHistory(b, recs);
   const past = occurrences([b], recs, b.terms[0].start < addMonths(today, -36) ? addMonths(today, -36) : addDays(b.terms[0].start, -100), addDays(today, 60), today).filter((o) => o.status === 'paid' || o.status === 'skipped' || o.status === 'overdue').reverse();
   const paidYear = past.filter((o) => o.status === 'paid' && o.due > addMonths(today, -12));
@@ -154,7 +155,7 @@ export function BillPage({ id }: { id: string }) {
       </div>
       {b.paused && <p className="note"><Icon name="pause" size={18} />Pausad. Räkningen syns inte i månaderna förrän du startar den igen.</p>}
       {next && !b.paused && <Section title={income ? 'Nästa gång' : next.status === 'overdue' ? 'Försenad' : 'Nästa räkning'} tone={next.status === 'overdue' ? 'bad' : undefined}><OccList list={[next]} /></Section>}
-      {hist.length >= 2 && <Section title="Pris över tid" aside={last.amount !== first.amount ? `${last.amount > first.amount ? '+' : ''}${formatKr(last.amount - first.amount)} sedan ${formatDate(first.date, today)}` : 'Oförändrat'}><PriceChart data={hist} /></Section>}
+      {hist.length >= 2 && <Section title="Pris över tid" aside={last.amount !== first.amount ? `${last.amount > first.amount ? '+' : ''}${formatKr(last.amount - first.amount)} sedan ${formatDate(first.date, today)}` : 'Oförändrat'}><PriceChart data={hist} />{yoy && <p className="aside-line">{cap(monthName(yoy.now.date.slice(0, 7)))}: <span className="num">{formatKr(yoy.now.amount)}</span>. Samma månad året innan: <span className="num">{formatKr(yoy.then.amount)}</span>{yoy.then.amount !== yoy.now.amount && `, ${Math.abs(Math.round((yoy.now.amount / yoy.then.amount - 1) * 100))} % ${yoy.now.amount > yoy.then.amount ? 'mer' : 'mindre'} nu`}.</p>}</Section>}
       <Section title="Uppgifter"><dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></Section>
       {past.length > 0 && <Section title="Historik"><OccList list={past.slice(0, 36)} byDate /></Section>}
       <div className="actions">

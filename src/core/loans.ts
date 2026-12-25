@@ -1,6 +1,13 @@
-import { addMonthKey, monthOf, type ISO, type MonthKey } from './dates.ts';
+import { addMonthKey, addMonths, monthOf, type ISO, type MonthKey } from './dates.ts';
 import type { Ore } from './money.ts';
 import type { Loan } from './types.ts';
+
+/** The balance after the payments that should have been made since it was typed in. */
+export function balanceNow(l: Loan, today: ISO): Ore {
+  let bal = l.balance;
+  for (let i = 1; bal > 0 && i < 1200 && addMonths(l.asOf, i) <= today; i++) bal = Math.max(0, bal + Math.round(bal * l.rate / 100 / 12) + l.fee - l.payment);
+  return bal;
+}
 
 export interface PlanLoan { id: string; name: string; months: number; interest: Ore; doneKey: MonthKey }
 export interface Plan { months: number; interest: Ore; loans: PlanLoan[]; curve: Ore[]; possible: boolean }
@@ -14,7 +21,7 @@ const LIMIT = 600;
  * loans used to cost, on one loan at a time: highest rate first, or smallest first.
  */
 export function payoffPlan(loans: Loan[], extra: Ore, strategy: Strategy, today: ISO): Plan {
-  const left = loans.filter((l) => !l.deletedAt && l.balance > 0).map((l) => ({ l, bal: l.balance, interest: 0, months: 0 }));
+  const left = loans.filter((l) => !l.deletedAt).map((l) => ({ l, bal: balanceNow(l, today), interest: 0, months: 0 })).filter((x) => x.bal > 0);
   const budget = left.reduce((a, x) => a + x.l.payment, 0) + extra;
   const curve: Ore[] = [left.reduce((a, x) => a + x.bal, 0)];
   let month = 0;

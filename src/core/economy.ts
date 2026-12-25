@@ -132,9 +132,19 @@ export function byCategory(d: Data, recs: RecMap, from: ISO, to: ISO, today: ISO
 export function priceHistory(bill: Bill, recs: RecMap): { date: ISO; amount: Ore }[] {
   const out: { date: ISO; amount: Ore }[] = [];
   for (const r of recsOf(recs, bill.id)) {
-    if (r.status === 'paid' && r.amount) out.push({ date: r.due || r.nominal, amount: r.amount });
+    if (r.status === 'paid' && r.amount && !r.approx) out.push({ date: r.due || r.nominal, amount: r.amount });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** The latest payment next to the one for the same month a year earlier. */
+export function sameMonthLastYear(bill: Bill, recs: RecMap): { now: { date: ISO; amount: Ore }; then: { date: ISO; amount: Ore } } | null {
+  const h = priceHistory(bill, recs);
+  for (const now of h.slice(-3).reverse()) {
+    const key = addMonthKey(now.date.slice(0, 7), -12), then = h.find((x) => x.date.slice(0, 7) === key);
+    if (then) return { now, then };
+  }
+  return null;
 }
 
 /**
@@ -254,6 +264,10 @@ export function insights(d: Data, recs: RecMap, today: ISO, t: InsightText): Ins
       if (last.amount > avg * 1.3 && diffDays(last.date, today) < 40) {
         out.push({ id: 'spike-' + b.id, tone: 'warn', title: `${b.name} var högre än vanligt`, body: `${t.kr(last.amount)} mot ${t.kr(Math.round(avg / 100) * 100)} i snitt.`, go: 'bill/' + b.id });
       }
+    }
+    const guess = recsOf(recs, b.id).filter((r) => r.approx && r.status === 'paid').sort((x, y) => y.nominal.localeCompare(x.nominal))[0];
+    if (guess && diffDays(guess.nominal, today) < 60) {
+      out.push({ id: 'approx-' + guess.id, tone: 'info', title: `Vad drogs för ${b.name}?`, body: `Appen räknar med ${t.kr(guess.amount ?? 0)} ${t.date(guess.paidOn ?? guess.nominal)}. Skriv in rätt belopp när du vet.`, go: 'bill/' + b.id });
     }
     if (b.bindingUntil) {
       const days = diffDays(today, b.bindingUntil);

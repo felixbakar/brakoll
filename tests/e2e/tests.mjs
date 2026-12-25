@@ -93,7 +93,10 @@ export const tests = [
   ['a varying amount asks what it became', async ({ page, url }) => {
     await demo(page, url);
     await go(page, 'rakningar');
+    await has(row(page, 'Elhandel'), 'ca 630 kr');
     await row(page, 'Elhandel').locator('.punch').click();
+    await has(sheet(page), 'Appen gissade på 630 kr');
+    assert.equal(await sheet(page).getByLabel('Elhandel').inputValue(), '');
     await has(sheet(page), 'Vad blev beloppet?');
     await sheet(page).getByLabel('Elhandel').fill('812,50');
     await sheet(page).getByRole('button', { name: 'Markera som betald' }).click();
@@ -183,6 +186,25 @@ export const tests = [
     await has(page.locator('.hero'), 'Allt är betalt');
     await go(page, 'rakningar');
     await has(row(page, 'Elnät'), 'Drogs mån 28 dec');
+  }],
+
+  ['a varying direct debit asks for the real amount afterwards', async ({ page, url }) => {
+    await page.goto(url);
+    await add(page, 'Räkning');
+    const s = sheet(page);
+    await s.getByLabel('Namn').fill('Elnät'); await s.getByLabel('Belopp', { exact: true }).fill('300'); await s.getByLabel(/förfallodag/).fill('2026-12-22'); await s.getByLabel('Hur betalas den?').selectOption('autogiro');
+    await s.getByText('OCR, delning och fler val').click(); await s.getByLabel(/Beloppet varierar/).check();
+    await s.getByRole('button', { name: 'Lägg till räkning' }).click();
+    await has(page.locator('main'), 'Vad drogs för Elnät?');
+    await page.getByText('Vad drogs för Elnät?').click();
+    await page.locator('.section', { hasText: 'Historik' }).locator('.occ-main').first().click();
+    await has(sheet(page), 'Belopp, ungefär ca 300 kr');
+    await sheet(page).getByRole('button', { name: 'Skriv rätt belopp' }).click();
+    await sheet(page).getByLabel('Belopp', { exact: true }).fill('287,50');
+    await sheet(page).getByRole('button', { name: 'Spara' }).click();
+    await has(sheet(page), 'Belopp 287,50 kr');
+    await page.keyboard.press('Escape'); await go(page, 'hem');
+    assert.equal(await page.getByText('Vad drogs för Elnät?').count(), 0);
   }],
 
   ['a bank file ticks off bills and adds purchases once', async ({ page, url, tmp, write }) => {

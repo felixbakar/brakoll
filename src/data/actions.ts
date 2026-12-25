@@ -12,17 +12,17 @@ const recChange = (o: Occ, patch: Partial<Rec>): Change => ({ table: 'recs', val
 
 export function pay(o: Occ, opts: { on?: ISO; amount?: Ore; txHash?: string } = {}) {
   // The amount is frozen here, so later price changes never alter what was paid.
-  const change = recChange(o, { status: 'paid', paidOn: opts.on ?? getState().today, amount: opts.amount ?? o.amount, due: o.due, auto: false, ...(opts.txHash ? { txHash: opts.txHash } : {}) });
+  const change = recChange(o, { status: 'paid', paidOn: opts.on ?? getState().today, amount: opts.amount ?? o.amount, due: o.due, auto: false, approx: false, ...(opts.txHash ? { txHash: opts.txHash } : {}) });
   return commit([change], o.bill.kind === 'income' ? `${o.bill.name} mottagen` : `${o.bill.name} betald`);
 }
 export function unpay(o: Occ) {
-  return commit([recChange(o, { status: null, paidOn: null, auto: false, settledOn: null, txHash: null })], `${o.bill.name} är obetald igen`);
+  return commit([recChange(o, { status: null, paidOn: null, auto: false, approx: false, ...(getState().recs.get(o.id)?.approx ? { amount: null } : {}), settledOn: null, txHash: null })], `${o.bill.name} är obetald igen`);
 }
 export function skip(o: Occ) {
   return commit([recChange(o, { status: 'skipped', paidOn: null, amount: o.amount, due: o.due })], `${o.bill.name} överhoppad`);
 }
 export function editOcc(o: Occ, patch: { amount?: Ore; due?: ISO; note?: string; paidOn?: ISO; files?: string[] }, label?: string) {
-  return commit([recChange(o, patch)], label);
+  return commit([recChange(o, patch.amount === undefined ? patch : { ...patch, approx: false })], label);
 }
 export function payMany(list: Occ[]) {
   return commit(list.map((o) => recChange(o, { status: 'paid', paidOn: getState().today, amount: o.amount, due: o.due, auto: false })), `${list.length} räkningar betalda`);
@@ -36,7 +36,7 @@ export function autoSettle() {
   const { data, recs, today } = getState();
   const list = toAutoSettle(data.bills, recs, today);
   if (!list.length) return;
-  void commit(list.map((o) => recChange(o, { status: 'paid', paidOn: o.payBy, amount: o.amount, due: o.due, auto: true })));
+  void commit(list.map((o) => recChange(o, { status: 'paid', paidOn: o.payBy, amount: o.amount, due: o.due, auto: true, approx: o.bill.variable && o.rec?.amount == null })));
   const bills = list.filter((o) => o.bill.kind === 'bill');
   if (bills.length) toast(bills.length === 1 ? `${bills[0].bill.name} drogs och är markerad som betald` : `${bills.length} autogiron drogs och är markerade som betalda`);
 }
@@ -72,7 +72,7 @@ export interface ImportChoice { pays: { occ: Occ; row: BankRow }[]; txns: { row:
 
 export function importBank(c: ImportChoice) {
   const { data } = getState();
-  const changes: Change[] = c.pays.map(({ occ, row }) => recChange(occ, { status: 'paid', paidOn: row.date, amount: Math.abs(row.amount), due: occ.due, auto: false, txHash: row.hash }));
+  const changes: Change[] = c.pays.map(({ occ, row }) => recChange(occ, { status: 'paid', paidOn: row.date, amount: Math.abs(row.amount), due: occ.due, auto: false, approx: false, txHash: row.hash }));
   for (const { row, category } of c.txns) {
     changes.push({ table: 'txns', value: fresh({ date: row.date, amount: Math.abs(row.amount), kind: row.amount < 0 ? 'expense' as const : 'income' as const, category, text: row.text, hash: row.hash }) as Txn });
   }

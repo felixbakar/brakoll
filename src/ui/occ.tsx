@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { currentTerm, isAutomatic, type Occ } from '../core/bills.ts';
 import { holidayName } from '../core/bankdays.ts';
 import { formatDate, isISO, relative, weekday, type ISO } from '../core/dates.ts';
-import { formatKr, shareOf, type Ore } from '../core/money.ts';
+import { formatKr, shareOf, toInput, type Ore } from '../core/money.ts';
 import { readGiro } from '../core/ocr.ts';
 import { describeRule } from '../core/recurrence.ts';
 import { occurrences } from '../core/bills.ts';
@@ -14,6 +14,9 @@ import { AmountField, Button, CategoryIcon, copyText, cx, DateField, pickFile, S
 import { Icon } from './icons.tsx';
 
 export const METHOD_NAMES = { manual: 'Betalar själv', efaktura: 'E-faktura', autogiro: 'Autogiro', card: 'Dras på kort', swish: 'Swish' } as const;
+
+/** Guessed amounts always say so. */
+export const occKr = (o: Occ) => (o.estimated ? 'ca ' : '') + formatKr(o.amount);
 
 /** One short line that answers "when, and do I have to do something?" */
 export function whenText(o: Occ, today: ISO): string {
@@ -63,7 +66,7 @@ export function OccRow({ o, byDate }: { o: Occ; byDate?: boolean }) {
       <button type="button" className="occ-main" onClick={() => openSheet(<OccSheet id={o.id} due={o.due} />)}>
         <span className="occ-text"><b>{byDate ? cap(formatDate(o.due, today)) : o.bill.name}</b><small>{whenText(o, today)}</small></span>
         <span className="occ-sum">
-          <b className="num">{income ? '+' : ''}{formatKr(o.amount)}</b>
+          <b className="num">{income ? '+' : ''}{occKr(o)}</b>
           {o.bill.share < 100 && <small className="num">din del {formatKr(o.mine)}</small>}
         </span>
       </button>
@@ -71,15 +74,20 @@ export function OccRow({ o, byDate }: { o: Occ; byDate?: boolean }) {
   );
 }
 
+function Guess({ o, onUse }: { o: Occ; onUse: (v: string) => void }) {
+  return <>Appen gissade på {formatKr(o.amount)}. <button type="button" className="textlink" onClick={() => onUse(toInput(o.amount))}>Använd det</button></>;
+}
+
 export function PaySheet({ occ }: { occ: Occ }) {
   const { today } = useApp();
-  const a = useAmount(occ.amount);
+  // A guess is never filled in: tapping straight through would turn it into history.
+  const a = useAmount(occ.estimated ? null : occ.amount);
   const [on, setOn] = useState<string>(today);
   const ok = a.value !== null && a.value >= 0 && isISO(on);
   const income = occ.bill.kind === 'income';
   return (
     <Sheet title={income ? 'Hur mycket kom in?' : 'Vad blev beloppet?'} className="sheet-small" footer={<Button kind="paid" full icon="check" disabled={!ok} onClick={() => { closeSheet(); void pay(occ, { amount: a.value!, on }); }}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
-      <AmountField label={occ.bill.name} value={a.text} onChange={a.setText} big error={a.text && a.value === null ? 'Skriv ett belopp, till exempel 749,50' : null} />
+      <AmountField label={occ.bill.name} value={a.text} onChange={a.setText} big error={a.text && a.value === null ? 'Skriv ett belopp, till exempel 749,50' : null} hint={occ.estimated ? <Guess o={occ} onUse={a.setText} /> : undefined} />
       <DateField label={income ? 'Kom den' : 'Betald den'} value={on} onChange={setOn} />
     </Sheet>
   );
@@ -115,14 +123,14 @@ function SlipCell({ label, value, copy, raw, wide }: { label: string; value: Rea
 }
 
 function SlipFields({ o: given, amount, children }: { o: Occ; amount?: Ore; children?: ReactNode }) {
-  const o = amount === undefined ? given : { ...given, amount, mine: shareOf(amount, given.bill.share) };
+  const o = amount === undefined ? given : { ...given, amount, estimated: false, mine: shareOf(amount, given.bill.share) };
   const { today } = useApp();
   const b = o.bill, paid = o.status === 'paid', income = b.kind === 'income';
   const giro = b.giro ? readGiro(b.giro) : null;
   const term = currentTerm(b, o.nominal);
   return (
     <div className="slip slip-form">
-      <SlipCell label="Belopp" value={formatKr(o.amount)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income} wide />
+      <SlipCell label={o.estimated ? 'Belopp, ungefär' : 'Belopp'} value={occKr(o)} raw={(o.amount / 100).toFixed(o.amount % 100 ? 2 : 0).replace('.', ',')} copy={!paid && !income && !o.estimated} wide />
       <SlipCell label={income ? 'Betalningsdag' : 'Förfallodag'} value={formatDate(o.due, today)} />
       <SlipCell label={income ? 'Sort' : 'Sätt'} value={income ? describeRule(term.unit, term.every) : METHOD_NAMES[b.method]} />
       {b.giro && <SlipCell label={giro?.kind === 'plusgiro' ? 'Plusgiro' : giro?.kind === 'bankgiro' ? 'Bankgiro' : 'Till konto'} value={giro?.formatted ?? b.giro} raw={giro?.formatted ?? b.giro} copy wide />}
@@ -152,12 +160,13 @@ export function OccSheet({ id, due }: { id: string; due: ISO }) {
   const reason = shiftReason(o, today);
   return (
     <Sheet title={b.name} className="sheet-slip" footer={
-      paid ? <><Button icon="edit" onClick={() => openSheet(<EditOccSheet occ={o} />)}>Ändra</Button><Button onClick={() => void unpay(o)}>{income ? 'Inte mottagen' : 'Inte betald'}</Button></>
+      paid ? <><Button icon="edit" kind={o.estimated ? 'main' : 'plain'} onClick={() => openSheet(<EditOccSheet occ={o} />)}>{o.estimated ? 'Skriv rätt belopp' : 'Ändra'}</Button><Button onClick={() => void unpay(o)}>{income ? 'Inte mottagen' : 'Inte betald'}</Button></>
         : o.status === 'skipped' ? <Button kind="main" full onClick={() => void unpay(o)}>Ta tillbaka</Button>
           : <Button kind="paid" full icon="check" onClick={() => togglePaid(o)}>{income ? 'Markera som mottagen' : 'Markera som betald'}</Button>}>
       <SlipFields o={o}>
         {paid && <div key={o.rec?.paidOn} className="stamp" aria-label={`${income ? 'Mottagen' : 'Betald'} ${formatDate(o.rec?.paidOn ?? o.due, today)}`}><b>{income ? 'Mottagen' : 'Betald'}</b><span>{formatDate(o.rec?.paidOn ?? o.due, today)}</span></div>}
       </SlipFields>
+      {paid && o.estimated && <p className="note"><Icon name="info" size={18} />Beloppet är en gissning, eftersom räkningen varierar.</p>}
       {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}
       {(o.rec?.note || b.note) && <p className="note"><Icon name="note" size={18} />{o.rec?.note || b.note}</p>}
       <Photos occ={o} />
@@ -232,7 +241,7 @@ export function PayRound({ list }: { list: Occ[] }) {
 function RoundStep({ id, due, at, count, onNext }: { id: string; due: ISO; at: number; count: number; onNext: (sum: Ore | null) => void }) {
   const o = useOcc(id, due);
   const { today } = useApp();
-  const a = useAmount(o?.amount);
+  const a = useAmount(o?.estimated ? null : o?.amount);
   if (!o) return <Sheet title="Räkningen finns inte längre" footer={<Button kind="main" full onClick={() => onNext(null)}>Nästa</Button>}><p className="sheet-text">Den har tagits bort.</p></Sheet>;
   const ask = o.bill.variable && o.rec?.amount == null, reason = shiftReason(o, today);
   const amount = ask ? a.value : o.amount;
@@ -240,7 +249,7 @@ function RoundStep({ id, due, at, count, onNext }: { id: string; due: ISO; at: n
     <Sheet title={o.bill.name} className="sheet-slip" footer={<><Button onClick={() => onNext(null)}>Hoppa till nästa</Button><Button kind="paid" icon="check" disabled={amount === null || amount < 0} onClick={() => { void pay(o, { amount: amount! }); onNext(amount); }}>Betald</Button></>}>
       <p className="round-count" aria-live="polite">Räkning {at + 1} av {count}</p>
       <div className="round-bar" aria-hidden="true">{Array.from({ length: count }, (_, i) => <i key={i} className={i < at ? 'on' : i === at ? 'now' : ''} />)}</div>
-      {ask && <AmountField label="Vad står det på fakturan?" value={a.text} onChange={a.setText} />}
+      {ask && <AmountField label="Vad står det på fakturan?" value={a.text} onChange={a.setText} hint={o.estimated ? <Guess o={o} onUse={a.setText} /> : undefined} />}
       <SlipFields o={o} amount={amount ?? undefined} />
       {!o.bill.giro && !o.bill.ocr && o.bill.method === 'manual' && <p className="aside-line">Lägg in bankgiro och OCR på räkningen, så kan du kopiera dem härifrån nästa gång.</p>}
       {reason && <p className="note"><Icon name="info" size={18} />{reason}</p>}

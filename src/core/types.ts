@@ -65,6 +65,8 @@ export interface Rec extends Entity {
   due?: ISO | null;
   note?: string;
   auto?: boolean;
+  /** Settled by itself with a guessed amount; the user has not said what it really was. */
+  approx?: boolean;
   /** When the other person paid back their part. */
   settledOn?: ISO | null;
   files?: string[];

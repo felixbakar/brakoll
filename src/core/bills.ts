@@ -1,5 +1,5 @@
 import { bankDayOnOrAfter, bankDayOnOrBefore } from './bankdays.ts';
-import { addDays, diffDays, type ISO } from './dates.ts';
+import { addDays, addMonths, diffDays, type ISO } from './dates.ts';
 import { shareOf, type Ore } from './money.ts';
 import { termDates, timesPerYear } from './recurrence.ts';
 import type { Bill, Rec, Term } from './types.ts';
@@ -16,6 +16,8 @@ export interface Occ {
   payBy: ISO;
   amount: Ore;
   mine: Ore;
+  /** The amount is a guess from earlier bills, not something on an invoice. */
+  estimated: boolean;
   status: Status;
   rec: Rec | null;
 }
@@ -56,17 +58,39 @@ export function nominals(bill: Bill, from: ISO, to: ISO): { nominal: ISO; term: 
   return out;
 }
 
-function build(bill: Bill, nominal: ISO, termAmount: Ore, rec: Rec | null, today: ISO, soonDays: number): Occ {
+/**
+ * A likely amount for a bill that varies: last year's bill for the same month, scaled by how
+ * this year has compared so far. Without a year of history it is the mean of the last three.
+ */
+export function estimate(bill: Bill, recs: RecMap, nominal: ISO): Ore | null {
+  if (!bill.variable) return null;
+  const paid = recsOf(recs, bill.id).filter((r) => r.status === 'paid' && r.amount && !r.approx && r.nominal < nominal).sort((a, b) => b.nominal.localeCompare(a.nominal));
+  if (paid.length < 2) return null;
+  // A price typed in after the last payment is the user's own guess and wins.
+  const term = currentTerm(bill, nominal);
+  if (bill.terms.length > 1 && term.start > paid[0].nominal) return null;
+  const mean = (l: Rec[]) => l.reduce((s, r) => s + r.amount!, 0) / l.length;
+  const byMonth = new Map(paid.map((r) => [r.nominal.slice(0, 7), r]));
+  const yearBefore = (iso: ISO) => byMonth.get(addMonths(iso.slice(0, 8) + '01', -12).slice(0, 7));
+  const recent = paid.slice(0, 3), same = yearBefore(nominal), pairs = recent.filter((r) => yearBefore(r.nominal));
+  let v = mean(recent);
+  if (same && pairs.length >= 2) v = same.amount! * Math.min(2, Math.max(0.5, mean(pairs) / mean(pairs.map((r) => yearBefore(r.nominal)!))));
+  const step = v >= 10_000 ? 1000 : 100;
+  return Math.round(v / step) * step;
+}
+
+function build(bill: Bill, nominal: ISO, termAmount: Ore, rec: Rec | null, today: ISO, soonDays: number, recs: RecMap): Occ {
   const due = rec?.due || nominal;
   const payBy = payByDate(bill, due);
-  const amount = rec?.amount ?? termAmount;
+  const guess = rec?.amount == null && rec?.status !== 'paid' ? estimate(bill, recs, nominal) : null;
+  const amount = rec?.amount ?? guess ?? termAmount;
   let status: Status;
   if (rec?.status === 'paid') status = 'paid';
   else if (rec?.status === 'skipped') status = 'skipped';
   else if (today > (isAutomatic(bill) ? (payBy > due ? payBy : due) : due)) status = 'overdue';
   else if (diffDays(today, payBy) <= soonDays) status = 'soon';
   else status = 'upcoming';
-  return { id: occId(bill.id, nominal), bill, nominal, due, payBy, amount, mine: shareOf(amount, bill.share), status, rec };
+  return { id: occId(bill.id, nominal), bill, nominal, due, payBy, amount, mine: shareOf(amount, bill.share), estimated: guess !== null || !!rec?.approx, status, rec };
 }
 
 const grouped = new WeakMap<RecMap, Map<string, Rec[]>>();
@@ -100,13 +124,13 @@ export function occurrences(bills: Bill[], recs: RecMap, from: ISO, to: ISO, tod
       used.add(nominal);
       const rec = mine.get(nominal) ?? null;
       if (bill.paused && !rec?.status) continue;
-      out.push(build(bill, nominal, term.amount, rec, today, soonDays));
+      out.push(build(bill, nominal, term.amount, rec, today, soonDays, recs));
     }
     // Paid history survives even when the schedule that produced it is gone.
     for (const rec of mine.values()) {
       const due = rec.due || rec.nominal;
       if (!used.has(rec.nominal) && rec.status && due >= from && due <= to) {
-        out.push(build(bill, rec.nominal, rec.amount ?? currentTerm(bill, rec.nominal).amount, rec, today, soonDays));
+        out.push(build(bill, rec.nominal, rec.amount ?? currentTerm(bill, rec.nominal).amount, rec, today, soonDays, recs));
       }
     }
   }

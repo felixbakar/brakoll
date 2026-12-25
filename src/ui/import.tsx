@@ -19,7 +19,7 @@ function plan(rows: BankRow[], skipped: number): Plan {
   const seen = knownHashes();
   const news = rows.filter((r) => !seen.has(r.hash));
   const dates = rows.map((r) => r.date).sort();
-  const open: Occ[] = occurrences(data.bills, recs, addDays(dates[0], -30), addDays(dates[dates.length - 1], 30), today).filter((o) => o.status !== 'paid' && o.status !== 'skipped');
+  const open: Occ[] = occurrences(data.bills, recs, addDays(dates[0], -30), addDays(dates[dates.length - 1], 30), today).filter((o) => (o.status !== 'paid' && o.status !== 'skipped') || o.rec?.approx);
   const matches = matchRows(news, open);
   const used = new Set(matches.map((m) => m.row.hash));
   return { matches, rest: news.filter((r) => !used.has(r.hash)), known: rows.length - news.length, skipped, recurring: findRecurring(rows, data.bills.filter((b) => !b.deletedAt).map((b) => b.name)) };

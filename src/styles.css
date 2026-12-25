@@ -398,6 +398,8 @@ svg { display: block; flex: none; }
 .pad-keys { display: grid; grid-template-columns: repeat(3, 76px); gap: 12px; }
 .pad-keys button { height: 64px; border-radius: 16px; background: var(--slip); border: 1.5px solid var(--line); font-size: 25px; display: grid; place-items: center; }
 .pad-keys button:active { background: var(--blue-soft); }
+
+.old { max-width: 480px; margin: 20vh auto 0; padding: 24px; font-size: 18px; text-align: center; }
 pre { white-space: pre-wrap; font-size: 12px; }
 
 @media (min-width: 900px) {

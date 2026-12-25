@@ -2,6 +2,14 @@
 
 Newest version first.
 
+## 1.4.0 – 2026-12-25
+
+- Bills that vary are estimated from history: last year's bill for the same month scaled by this year's level, or the mean of the last three. Guesses are marked "ca" and are never saved as real amounts without the user.
+- A varying direct debit that settles itself asks afterwards what was really drawn.
+- Loans count themselves down every month from the date the balance was typed in.
+- A bill's page compares the latest amount with the same month a year earlier.
+- Devices that are too old get an explanation instead of a blank page.
+
 ## 1.3.0 – 2026-12-25
 
 - Quick start: tick the bills you have in a list, fill in amount and day, and add them all at once.

@@ -15,7 +15,7 @@ cpSync('public', 'dist', { recursive: true });
 
 const common = { bundle: true, minify: true, target: ['safari16.4', 'chrome110', 'firefox115'], outdir: 'dist', entryNames: '[name]-[hash]', assetNames: '[name]-[hash]', metafile: true, logLevel: 'warning', legalComments: 'none' };
 const app = await build({ ...common, entryPoints: { app: 'src/main.tsx' }, format: 'esm', jsx: 'automatic', loader: { '.woff': 'file', '.svg': 'dataurl' }, define: { 'process.env.NODE_ENV': '"production"', __VERSION__: JSON.stringify(version) } });
-const theme = await build({ ...common, entryPoints: { theme: 'src/theme.js' }, bundle: false });
+const theme = await build({ ...common, entryPoints: { theme: 'src/theme.js' }, bundle: false, target: ['es2015'] });
 const out = (m, ext) => Object.keys(m.metafile.outputs).find((f) => f.endsWith(ext) && m.metafile.outputs[f].entryPoint || f.endsWith('.css') && ext === '.css').replace('dist/', '');
 
 const html = readFileSync('dist/index.html', 'utf8').replace('__JS__', out(app, '.js')).replace('__CSS__', out(app, '.css')).replace('__THEME__', out(theme, '.js'));
