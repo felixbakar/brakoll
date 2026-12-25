@@ -230,7 +230,7 @@ export const tests = [
     await box.fill('obetalda'); await has(answer, '10 räkningar'); await s.getByRole('button', { name: /Tandläkare, markera som betald/ }).click(); await has(answer, '9 räkningar');
     await box.fill('när betalade jag hyran'); await has(answer, 'Senast betald fre 27 nov');
     await box.fill('wilys'); await has(s, 'Visar träffar för ”willys”.'); await box.fill('hyra 2025'); await s.getByRole('button', { name: 'Sök på ”hyra” utan tid' }).click(); await has(answer, '7 räkningar, i snitt 3 225 kr per månad');
-    await box.fill('mörkt'); await s.getByRole('button', { name: 'Inställningar' }).click(); await has(page.locator('main'), 'Tema');
+    await box.fill('mörkt'); await s.getByRole('button', { name: 'Inställningar' }).click(); await has(page.locator('main'), 'Utseende');
   }],
 
   ['Swish opens with everything filled in', async ({ page, url }) => {
